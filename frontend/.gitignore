@@ -1,0 +1,13 @@
+node_modules
+dist
+dist-ssr
+*.local
+*.log
+.DS_Store
+.idea
+.vscode/*
+!.vscode/extensions.json
+
+# 自动生成类型
+src/types/auto-imports.d.ts
+src/types/components.d.ts

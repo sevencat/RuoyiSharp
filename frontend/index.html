@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+		<meta name="renderer" content="webkit" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<title>%VITE_APP_TITLE%</title>
+		<style>
+			html,
+			body,
+			#app {
+				height: 100%;
+				margin: 0;
+				padding: 0;
+			}
+
+			/* 首屏加载占位：Quasar 启动后由 #app 内容覆盖 */
+			#app-loader {
+				position: fixed;
+				inset: 0;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				gap: 16px;
+				background: #f5f7fa;
+				z-index: 99999;
+			}
+
+			#app-loader .spinner {
+				width: 42px;
+				height: 42px;
+				border-radius: 50%;
+				border: 3px solid #e0e0e0;
+				border-top-color: #1976d2;
+				animation: app-loader-spin 0.9s linear infinite;
+			}
+
+			#app-loader .text {
+				color: #666;
+				font-size: 14px;
+				font-family: system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', sans-serif;
+			}
+
+			@keyframes app-loader-spin {
+				to {
+					transform: rotate(360deg);
+				}
+			}
+		</style>
+	</head>
+
+	<body>
+		<div id="app">
+			<div id="app-loader">
+				<div class="spinner"></div>
+				<div class="text">正在加载系统资源，请稍候…</div>
+			</div>
+		</div>
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

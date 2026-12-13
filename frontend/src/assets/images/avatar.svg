@@ -1,0 +1,44 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+	<defs>
+		<!-- 延续主 Logo 的 C# 紫到 AI 蓝渐变 -->
+		<linearGradient id="ai_avatar_bg" x1="0" y1="0" x2="128" y2="128" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#8B5CF6" />
+			<stop offset="100%" stop-color="#0EA5E9" />
+		</linearGradient>
+		<!-- 内部屏幕微光渐变 -->
+		<linearGradient id="visor_grad" x1="64" y1="44" x2="64" y2="86" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#1E1B4B" />
+			<stop offset="100%" stop-color="#0F172A" />
+		</linearGradient>
+	</defs>
+
+	<!-- 圆形背景底座 -->
+	<circle cx="64" cy="64" r="64" fill="url(#ai_avatar_bg)" />
+
+	<!-- 装饰性微弱光环 -->
+	<circle cx="64" cy="64" r="54" stroke="white" stroke-opacity="0.15" stroke-width="2" stroke-dasharray="6 6" />
+
+	<!-- AI 机器人头部外轮廓 -->
+	<rect x="30" y="40" width="68" height="52" rx="24" fill="white" />
+
+	<!-- 两侧耳机/传感器结构 -->
+	<rect x="22" y="56" width="6" height="20" rx="3" fill="#E0F2FE" />
+	<rect x="100" y="56" width="6" height="20" rx="3" fill="#E0F2FE" />
+
+	<!-- 机器人深色面罩屏幕 -->
+	<rect x="38" y="48" width="52" height="36" rx="16" fill="url(#visor_grad)" />
+
+	<!-- AI 灵动双眼（胶囊形青色发光眼） -->
+	<rect x="48" y="60" width="8" height="13" rx="4" fill="#38BDF8" />
+	<rect x="72" y="60" width="8" height="13" rx="4" fill="#38BDF8" />
+	<!-- 眼神高光点 -->
+	<circle cx="51" cy="63" r="1.5" fill="white" />
+	<circle cx="75" cy="63" r="1.5" fill="white" />
+
+	<!-- 顶部 AI 信号天线与四角星芒 -->
+	<path d="M64 40V29" stroke="white" stroke-width="4" stroke-linecap="round" />
+	<path
+		d="M64 14C64 20 66.5 22.5 72.5 22.5C66.5 22.5 64 25 64 31C64 25 61.5 22.5 55.5 22.5C61.5 22.5 64 20 64 14Z"
+		fill="#E0F2FE"
+	/>
+</svg>

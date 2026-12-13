@@ -1,0 +1,26 @@
+<svg width="128" height="128" viewBox="0 0 128 128" fill="none" xmlns="http://www.w3.org/2000/svg">
+	<defs>
+		<linearGradient id="csharp_ai_grad" x1="16" y1="16" x2="112" y2="112" gradientUnits="userSpaceOnUse">
+			<stop offset="0%" stop-color="#8B5CF6" />
+			<stop offset="100%" stop-color="#0EA5E9" />
+		</linearGradient>
+	</defs>
+	<!-- C# 风格圆角六边形底座 -->
+	<path d="M64 10L110.765 37V91L64 118L17.2346 91V37L64 10Z" fill="url(#csharp_ai_grad)" />
+
+	<!-- 极简字母 R 与 # 结合体 -->
+	<path
+		d="M44 40H68C76.8366 40 84 47.1634 84 56C84 63.368 79.0195 69.5724 72.248 71.4258L85 88H70L58.5 72H56V88H44V40ZM56 50V62H67C70.3137 62 73 59.3137 73 56C73 52.6863 70.3137 50 67 50H56Z"
+		fill="white"
+	/>
+
+	<!-- 右下角井号横杠暗示 C# -->
+	<rect x="74" y="75" width="18" height="4.5" rx="2" fill="#38BDF8" />
+	<rect x="74" y="83" width="18" height="4.5" rx="2" fill="#38BDF8" />
+
+	<!-- 右上角 AI 四角星芒 -->
+	<path
+		d="M92 26C92 31.5 94.5 34 100 34C94.5 34 92 36.5 92 42C92 36.5 89.5 34 84 34C89.5 34 92 31.5 92 26Z"
+		fill="#E0F2FE"
+	/>
+</svg>

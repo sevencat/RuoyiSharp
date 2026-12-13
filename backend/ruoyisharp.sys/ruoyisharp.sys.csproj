@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="BCrypt.Net-Next" Version="4.2.0"/>
+        <PackageReference Include="FreeRedis" Version="1.5.5" />
+        <PackageReference Include="FreeSql.Repository" Version="3.5.312" />
+        <PackageReference Include="Mapster" Version="10.0.14" />
+        <PackageReference Include="MiniExcel" Version="2.0.1" />
+        <PackageReference Include="NLog" Version="6.2.0"/>
+        <PackageReference Include="Sevencat.SharpBoot" Version="0.1.2"/>
+        <PackageReference Include="sevencat.common" Version="1.1.0" />
+        <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ruoyisharp.common\ruoyisharp.common.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+      <Folder Include="util\uaparser\" />
+    </ItemGroup>
+
+</Project>
