@@ -1,7 +1,7 @@
-# sevencat.ruoyi.web.quasar 部署说明
+# ruoyisharp.quasar 部署说明
 
 Quasar + vxe-table + Element Plus 混合方案的前端工程，替代原 `sevencat.ruoyi.web`。
-后端 `sevencat.ruoyi` 无需任何改动即可直接运行。
+后端 `ruoyisharp` 无需任何改动即可直接运行。
 
 ---
 
@@ -20,7 +20,7 @@ Quasar + vxe-table + Element Plus 混合方案的前端工程，替代原 `seven
 ## 二、开发环境
 
 ```bash
-cd F:\github\ruoyi\sevencat.ruoyi.web.quasar
+cd F:\github\RuoyiSharp\frontend
 pnpm install
 pnpm dev          # http://localhost:9000
 ```

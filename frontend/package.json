@@ -1,9 +1,9 @@
 {
 	"$schema": "https://json.schemastore.org/package",
-	"name": "sevencat-ruoyi-web-quasar",
+	"name": "ruoyisharp-quasar",
 	"version": "1.0.0",
 	"private": true,
-	"description": "sevencat.ruoyi 前端（Quasar + vxe-table + Element Plus 混合方案）",
+	"description": "ruoyisharp 前端（Quasar + vxe-table + Element Plus 混合方案）",
 	"type": "module",
 	"scripts": {
 		"dev": "vite serve --mode development",
