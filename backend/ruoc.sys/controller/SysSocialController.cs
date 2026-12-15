@@ -22,7 +22,12 @@ public class SysSocialController(SysSocialService socialService)
 	public async Task<R<List<SysSocialVo>>> List()
 	{
 		// 对应 Java 的 LoginHelper.getUserId()
-		var userId = (await LoginHelper.GetLoginUid()).Value;
+		var loginUid = await LoginHelper.GetLoginUid();
+		if (loginUid is not long userId)
+		{
+			return R.Fail("用户未登录");
+		}
+
 		return (await socialService.QueryListByUserId(userId)).ToR();
 	}
 }

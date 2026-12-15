@@ -35,7 +35,8 @@ public static class ExcelDictConvert
 		foreach (var item in converterExp.Split(separator))
 		{
 			var itemArray = item.Split('=');
-			if (itemArray.Length < 2 || itemArray[0].IsNullOrWhiteSpace())
+			// 缺少 "="、键为空或值为空的条目都视为无效，避免把 "2=" 这类脏数据映射成空标签
+			if (itemArray.Length < 2 || itemArray[0].IsNullOrWhiteSpace() || itemArray[1].IsNullOrWhiteSpace())
 			{
 				continue;
 			}

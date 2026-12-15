@@ -79,7 +79,7 @@ public class LocalOssClient(MyOssConfig config) : IOssClient
 			throw new ArgumentException("对象名不能为空", nameof(objectName));
 		}
 
-		var root = config.EffectiveRoot;
+		var root = Path.TrimEndingDirectorySeparator(config.EffectiveRoot);
 		string fullPath;
 		try
 		{
@@ -91,8 +91,14 @@ public class LocalOssClient(MyOssConfig config) : IOssClient
 			throw new ArgumentException($"对象名不合法：{objectName}", nameof(objectName), ex);
 		}
 
-		// 归一化后仍须位于存储根目录内，避免对象名中的 ../ 越权访问其他目录
-		if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+		// 归一化后仍须位于存储根目录内，避免对象名中的 ../ 越权访问其他目录；
+		// 根目录先去掉尾部分隔符，否则根路径自带尾斜杠时拼接会得到双分隔符，StartsWith 恒为 false。
+		// Windows 文件系统不区分大小写，比较时忽略大小写。
+		var rootPrefix = root + Path.DirectorySeparatorChar;
+		var comparison = OperatingSystem.IsWindows()
+			? StringComparison.OrdinalIgnoreCase
+			: StringComparison.Ordinal;
+		if (!fullPath.StartsWith(rootPrefix, comparison))
 		{
 			throw new ArgumentException($"对象名越界：{objectName}", nameof(objectName));
 		}

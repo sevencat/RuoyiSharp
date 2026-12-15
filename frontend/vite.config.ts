@@ -54,7 +54,12 @@ export default defineConfig(({ mode }) => {
 			port: Number(env.VITE_APP_PORT) || 9000,
 			open: false,
 			proxy: {
-				// 后端 sevencat.ruoyi.admin 监听 http://localhost:7050，控制器路由带 /api 前缀，
+				// 上传文件访问前缀（后端把 oss:root 挂在 /upload），开发期同样代理到后端
+				'/upload': {
+					target: env.VITE_APP_PROXY_TARGET || 'http://localhost:7050',
+					changeOrigin: true
+				},
+				// 后端 ruoc.admin 监听 http://localhost:7050，控制器路由带 /api 前缀，
 				// 因此 target 指向 /api 并剥掉前端前缀，最终请求形如 http://localhost:7050/api/system/user
 				[baseApi]: {
 					target: `${env.VITE_APP_PROXY_TARGET || 'http://localhost:7050'}/api`,

@@ -27,6 +27,40 @@ const encryptHeader = 'encrypt-key';
 // 是否显示重新登录
 export const isRelogin = { show: false };
 
+/** 登录态过期：弹出重新登录提示（处理 HTTP 401 与业务 code=401 两种入口） */
+function showReloginDialog() {
+	if (isRelogin.show) {
+		return;
+	}
+	isRelogin.show = true;
+	Dialog.create({
+		title: '系统提示',
+		message: '登录状态已过期，您可以继续留在该页面，或者重新登录',
+		persistent: true,
+		cancel: { label: '取消', flat: true, noCaps: true, color: 'grey-7' },
+		ok: { label: '重新登录', color: 'primary', unelevated: true, noCaps: true }
+	})
+		.onOk(() => {
+			isRelogin.show = false;
+			useUserStore()
+				.logout()
+				.then(() => {
+					router.replace({
+						path: '/login',
+						query: {
+							redirect: encodeURIComponent(router.currentRoute.value.fullPath || '/')
+						}
+					});
+				});
+		})
+		.onCancel(() => {
+			isRelogin.show = false;
+		})
+		.onDismiss(() => {
+			isRelogin.show = false;
+		});
+}
+
 function createHandledError(message: string) {
 	const error = new Error(message) as Error & { isHandled?: boolean };
 	error.isHandled = true;
@@ -210,35 +244,7 @@ service.interceptors.response.use(
 			return res.data;
 		}
 		if (code === 401) {
-			if (!isRelogin.show) {
-				isRelogin.show = true;
-				Dialog.create({
-					title: '系统提示',
-					message: '登录状态已过期，您可以继续留在该页面，或者重新登录',
-					persistent: true,
-					cancel: { label: '取消', flat: true, noCaps: true, color: 'grey-7' },
-					ok: { label: '重新登录', color: 'primary', unelevated: true, noCaps: true }
-				})
-					.onOk(() => {
-						isRelogin.show = false;
-						useUserStore()
-							.logout()
-							.then(() => {
-								router.replace({
-									path: '/login',
-									query: {
-										redirect: encodeURIComponent(router.currentRoute.value.fullPath || '/')
-									}
-								});
-							});
-					})
-					.onCancel(() => {
-						isRelogin.show = false;
-					})
-					.onDismiss(() => {
-						isRelogin.show = false;
-					});
-			}
+			showReloginDialog();
 			return Promise.reject('无效的会话，或者会话已过期，请重新登录。');
 		} else if (code === HttpStatus.SERVER_ERROR) {
 			Notify.create({ type: 'negative', message: msg, timeout: 4000 });
@@ -254,6 +260,11 @@ service.interceptors.response.use(
 		}
 	},
 	async (error: any) => {
+		// 后端权限过滤器对未登录 / 过期会话返回 HTTP 401，统一按登录态失效处理
+		if (error?.response?.status === 401) {
+			showReloginDialog();
+			return Promise.reject(createHandledError('登录状态已过期，请重新登录'));
+		}
 		const message = (await extractErrorMessage(error)) || errorCode['default'];
 		Notify.create({ type: 'negative', message, timeout: 5000 });
 		error.isHandled = true;

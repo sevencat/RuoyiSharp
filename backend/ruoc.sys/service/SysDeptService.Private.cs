@@ -135,6 +135,13 @@ public partial class SysDeptService
 	/// <returns>true 在祖级串中 false 不在</returns>
 	private static bool IsInAncestors(string ancestors, long deptId)
 	{
-		return $"{ancestors},".Contains($"{deptId},");
+		if (string.IsNullOrWhiteSpace(ancestors))
+		{
+			return false;
+		}
+
+		// 按逗号拆分后精确比较，避免 101 误匹配 1761000000000000101 这类后缀相同的 ID
+		return ancestors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+			.Any(item => long.TryParse(item, out var id) && id == deptId);
 	}
 }

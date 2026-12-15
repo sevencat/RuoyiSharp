@@ -8,6 +8,7 @@ using ruoc.common.log.attr;
 using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -76,7 +77,6 @@ public class SysDictDataController(
 	/// <param name="dictType">字典类型</param>
 	/// <returns>字典数据列表</returns>
 	[HttpGet("type/{dictType}")]
-	[Log("字典数据", BusinessTypeEnum.Insert)]
 	public async Task<R<List<SysDictDataVo>>> DictType([FromRoute] string dictType)
 	{
 		var data = await dictTypeService.SelectDictDataByType(dictType);
@@ -95,6 +95,12 @@ public class SysDictDataController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysDictDataBo dict)
 	{
+		var error = BoValidation.ValidateDictData(dict);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await dictDataService.CheckDictDataUnique(dict))
 		{
 			return R.Fail($"新增字典数据'{dict.DictValue}'失败，字典键值已存在");
@@ -115,6 +121,12 @@ public class SysDictDataController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysDictDataBo dict)
 	{
+		var error = BoValidation.ValidateDictData(dict);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await dictDataService.CheckDictDataUnique(dict))
 		{
 			return R.Fail($"修改字典数据'{dict.DictValue}'失败，字典键值已存在");

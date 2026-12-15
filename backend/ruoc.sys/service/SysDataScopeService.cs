@@ -53,6 +53,23 @@ public class SysDataScopeService(IFreeSql fsql) : IDataScopeService
 	/// <returns>true 是 false 否</returns>
 	private static bool IsDeptOrChild(TSysDept dept, long deptId)
 	{
-		return dept.DeptId == deptId || $"{dept.Ancestors},".Contains($"{deptId},");
+		return dept.DeptId == deptId || IsInAncestors(dept.Ancestors, deptId);
+	}
+
+	/// <summary>
+	/// 判断部门ID是否出现在祖级串中（按逗号拆分后精确比较，避免 ID 后缀互相包含导致误判）
+	/// </summary>
+	/// <param name="ancestors">祖级列表，如 0,100,101</param>
+	/// <param name="deptId">目标部门ID</param>
+	/// <returns>true 在祖级串中 false 不在</returns>
+	private static bool IsInAncestors(string ancestors, long deptId)
+	{
+		if (string.IsNullOrWhiteSpace(ancestors))
+		{
+			return false;
+		}
+
+		return ancestors.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+			.Any(item => long.TryParse(item, out var id) && id == deptId);
 	}
 }

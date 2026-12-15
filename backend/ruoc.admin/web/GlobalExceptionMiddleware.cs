@@ -33,8 +33,9 @@ public class GlobalExceptionMiddleware
 		}
 		catch (Exception ex)
 		{
+			// 未处理异常仅在服务端记录详情，不把内部异常信息回显给客户端
 			Log.Error(ex, "未处理异常:{0}", ex.Message);
-			await WriteJsonAsync(context, R.Fail(ResultCode.GLOBAL_ERROR, "异常:" + ex.Message));
+			await WriteJsonAsync(context, R.Fail(ResultCode.GLOBAL_ERROR, "系统异常，请稍后重试"));
 		}
 	}
 

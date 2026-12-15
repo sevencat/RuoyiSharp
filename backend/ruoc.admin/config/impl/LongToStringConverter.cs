@@ -1,14 +1,31 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace ruoc.config.impl;
 
+/// <summary>
+/// long 的 JSON 转换器：仅超出 JavaScript 安全整数范围的雪花 ID 输出为字符串，
+/// 其余 long（计数、排序、时间戳、超时秒数等）保持数字类型。
+/// </summary>
 public class LongToStringConverter : JsonConverter<long>
 {
-	// 序列化：将 long 写入为字符串（带双引号）
+	/// <summary>
+	/// JavaScript Number 能精确表示的最大整数（2^53 - 1）
+	/// </summary>
+	private const long MaxSafeInteger = 9007199254740991L;
+
+	// 序列化：超出 JS 安全整数范围才写成字符串，避免雪花 ID 在前端丢精度
 	public override void Write(Utf8JsonWriter writer, long value, JsonSerializerOptions options)
 	{
-		writer.WriteStringValue(value.ToString());
+		if (value > MaxSafeInteger || value < -MaxSafeInteger)
+		{
+			writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
+		}
+		else
+		{
+			writer.WriteNumberValue(value);
+		}
 	}
 
 	// 反序列化：读取字符串或数字并转回 long

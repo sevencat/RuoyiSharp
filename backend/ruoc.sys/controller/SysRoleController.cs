@@ -10,6 +10,7 @@ using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.entity.db;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -84,6 +85,12 @@ public class SysRoleController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysRoleBo role)
 	{
+		var error = BoValidation.ValidateRole(role);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		await roleService.CheckRoleAllowed(role);
 		if (!await roleService.CheckRoleNameUnique(role))
 		{
@@ -109,6 +116,12 @@ public class SysRoleController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysRoleBo role)
 	{
+		var error = BoValidation.ValidateRole(role);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		await roleService.CheckRoleAllowed(role);
 		await roleService.CheckRoleDataScope(role.RoleId);
 		if (!await roleService.CheckRoleNameUnique(role))
@@ -123,7 +136,7 @@ public class SysRoleController(
 
 		if (await roleService.UpdateRoleBaseInfo(role) > 0)
 		{
-			// Java 发布 OnlineUserCleanEvent.byRole(roleId) 清理在线用户；C# 端无事件总线，未实现
+			// UpdateRoleBaseInfo 内部已按角色踢出在线用户（清理 token 缓存并关闭 SSE 连接）
 			return R.Ok();
 		}
 
@@ -145,7 +158,7 @@ public class SysRoleController(
 		await roleService.CheckRoleDataScope(role.RoleId);
 		if (await roleService.UpdateRolePermission(role) > 0)
 		{
-			// Java 发布 OnlineUserCleanEvent.byRole(roleId) 清理在线用户；C# 端无事件总线，未实现
+			// UpdateRolePermission 内部已按角色踢出在线用户（清理 token 缓存并关闭 SSE 连接）
 			return R.Ok();
 		}
 
@@ -167,7 +180,7 @@ public class SysRoleController(
 		await roleService.CheckRoleDataScope(role.RoleId);
 		if (await roleService.UpdateRoleStatus(role.RoleId, role.Status) > 0)
 		{
-			// Java 发布 OnlineUserCleanEvent.byRole(roleId) 清理在线用户；C# 端无事件总线，未实现
+			// UpdateRoleStatus 内部已按角色踢出在线用户（清理 token 缓存并关闭 SSE 连接）
 			return R.Ok();
 		}
 

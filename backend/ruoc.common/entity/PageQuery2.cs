@@ -16,9 +16,14 @@ public class PageQuery2
 	public const int DEFAULT_PAGE_NUM = 1;
 
 	/**
-	 * 每页显示记录数 默认值 默认查全部
+	 * 每页显示记录数 默认值（默认 20 条，避免一次拉全表）
 	 */
-	public const int DEFAULT_PAGE_SIZE = int.MaxValue;
+	public const int DEFAULT_PAGE_SIZE = 20;
+
+	/// <summary>
+	/// 每页最大条数上限，超出按上限截断，防止恶意/误传超大分页参数拖垮数据库
+	/// </summary>
+	public const int MAX_PAGE_SIZE = 500;
 
 	public PageQuery2(int page, int pageSize = 20)
 	{

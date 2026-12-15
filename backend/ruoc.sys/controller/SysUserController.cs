@@ -4,6 +4,7 @@ using MiniExcelLibs;
 using sevencat.common;
 using sevencat.common.entity;
 using ruoc.common.constant;
+using ruoc.common.db.datapermission;
 using ruoc.common.entity;
 using ruoc.common.enums;
 using ruoc.common.excel;
@@ -15,6 +16,7 @@ using ruoc.sys.bo;
 using ruoc.sys.entity;
 using ruoc.sys.entity.db;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 using BC = BCrypt.Net.BCrypt;
 
@@ -47,13 +49,13 @@ public class SysUserController(
 	public async Task<R<UserInfoVo>> GetInfo()
 	{
 		var loginUser = await loginService.GetLoginUser();
-		if (loginUser == null)
+		if (loginUser?.UserId is not long userId)
 		{
 			return R.Fail("没有权限访问用户数据!");
 		}
 
-		// Java 用 DataPermissionHelper.ignore 忽略数据权限，C# 端无数据权限设施，无需处理
-		var user = await userService.SelectUserById(loginUser.UserId.Value);
+		// Java 用 DataPermissionHelper.ignore 忽略数据权限，获取当前登录人自身信息不应受数据范围限制
+		var user = await DataPermissionHelper.IgnoreAsync(() => userService.SelectUserById(userId));
 		if (user == null)
 		{
 			return R.Fail("没有权限访问用户数据!");
@@ -144,7 +146,7 @@ public class SysUserController(
 	public async Task<R<List<SysUserVo>>> Optionselect([FromQuery] string userIds,
 		[FromQuery] long? deptId)
 	{
-		// Java 原注解 @DataPermission：C# 端无数据权限设施，未实现
+		// Java 原注解 @DataPermission：C# 端 TSysUser 已标 [DataScope]，查询会经全局数据权限过滤器自动附加条件
 		return (await userService.SelectUserByIds(ParseLongList(userIds), deptId)).ToR();
 	}
 
@@ -159,6 +161,12 @@ public class SysUserController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysUserBo user)
 	{
+		var error = BoValidation.ValidateUser(user, false);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		await deptService.CheckDeptDataScope(user.DeptId);
 		if (!await userService.CheckUserNameUnique(user))
 		{
@@ -190,6 +198,12 @@ public class SysUserController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysUserBo user)
 	{
+		var error = BoValidation.ValidateUser(user, true);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		userService.CheckUserAllowed(user.UserId);
 		await userService.CheckUserDataScope(user.UserId);
 		await deptService.CheckDeptDataScope(user.DeptId);
@@ -245,6 +259,11 @@ public class SysUserController(
 	[HttpPut("resetPwd")]
 	public async Task<R> ResetPwd([FromBody] SysUserBo user)
 	{
+		if (user == null || user.Password.IsNullOrWhiteSpace())
+		{
+			return R.Fail("密码不能为空");
+		}
+
 		userService.CheckUserAllowed(user.UserId);
 		await userService.CheckUserDataScope(user.UserId);
 		user.Password = BC.HashPassword(user.Password);
@@ -346,6 +365,7 @@ public class SysUserController(
 	/// 导出用户导入模板。
 	/// </summary>
 	// Java 原注解 @PostMapping("/importTemplate") + ExcelBuilder.toResponse：C# 端改用 MiniExcel 写响应流
+	[SaCheckPermission("system:user:import")]
 	[HttpPost("importTemplate")]
 	public async Task ImportTemplate()
 	{

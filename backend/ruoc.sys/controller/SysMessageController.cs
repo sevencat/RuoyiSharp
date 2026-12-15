@@ -23,38 +23,47 @@ public class SysMessageController(
 	[HttpGet("box")]
 	public async Task<R<SysMessageBoxVo>> GetBox()
 	{
-		var userId = (await LoginHelper.GetLoginUid()).Value;
-		var box = new SysMessageBoxVo
+		var loginUid = await LoginHelper.GetLoginUid();
+		if (loginUid is not long userId)
 		{
-			SystemList = await messageService.SelectMessageList(SysMessageService.CATEGORY_SYSTEM, userId),
-			NoticeList = await messageService.SelectMessageList(SysMessageService.CATEGORY_NOTICE, userId),
-			WorkflowList = await messageService.SelectMessageList(SysMessageService.CATEGORY_WORKFLOW, userId)
-		};
+			return R.Fail("用户未登录");
+		}
+
+		var box = await messageService.SelectMessageBox(userId);
 		return box.ToR();
 	}
 
+	/// <summary>
+	/// 获取 SSE 连接票据（需正常登录态，前端用 Authorization 头调用）
+	/// </summary>
+	/// <returns>一次性/短时效票据</returns>
+	[HttpPost("ticket")]
+	public async Task<R<string>> CreateSseTicket()
+	{
+		var ticket = await loginService.CreateSseTicket();
+		if (ticket == null)
+		{
+			return R.Fail("用户未登录");
+		}
+
+		return ticket.ToR();
+	}
+
 	[HttpGet]
-	public async Task SseConnect([FromQuery] string Authorization, CancellationToken cancellationToken)
+	public async Task SseConnect([FromQuery] string ticket, CancellationToken cancellationToken)
 	{
 		var httpcontext = HttpUtil.GetCurrentHttpContext();
 		// === 认证逻辑开始 ===
-		if (string.IsNullOrEmpty(Authorization))
-		{
-			httpcontext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-			return;
-		}
-
-		// 假设这里解析 Token 拿到了真实的 UserId
-		var lu = await loginService.GetLoginUserByToken(Authorization);
-		if (lu == null)
+		// EventSource 无法自定义请求头，因此改用短期票据（ticket）认证，避免登录 token 出现在 URL 中
+		var session = await loginService.ResolveSseTicket(ticket);
+		if (session is not { } s)
 		{
 			httpcontext.Response.StatusCode = StatusCodes.Status401Unauthorized;
 			return;
 		}
 		// === 认证逻辑结束 ===
 
-		// 交给管理器接管，保持长连接
-		var userId = lu.UserId.Value;
-		await sseManager.RegisterClientAsync(userId, Authorization, httpcontext, cancellationToken);
+		// 交给管理器接管，保持长连接；连接标识使用登录 token，便于强退时精确关闭
+		await sseManager.RegisterClientAsync(s.UserId, s.Token, httpcontext, cancellationToken);
 	}
 }

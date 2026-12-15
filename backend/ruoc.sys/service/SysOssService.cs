@@ -3,6 +3,7 @@ using SharpBoot.Attributes;
 using FreeSql;
 using MapsterMapper;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
 using sevencat.common;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -28,8 +29,10 @@ namespace ruoc.sys.service;
 /// </list>
 /// </remarks>
 [Component]
-public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient)
+public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient, IConfiguration configuration)
 {
+	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();
+
 	/// <summary>
 	/// JSON 序列化配置（camelCase，与 Java 序列化 ext1 的字段风格保持一致）
 	/// </summary>
@@ -39,6 +42,32 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient)
 	/// 写入 <c>sys_oss.service</c> 的服务商标识（本地文件存储）
 	/// </summary>
 	private const string OssServiceLocal = "local";
+
+	/// <summary>
+	/// 默认允许上传的扩展名（小写、带前导点）；可通过 <c>oss:allowedExtensions</c> 逗号分隔覆盖。
+	/// 刻意不包含 .html/.htm/.svg 等可在同源直接执行脚本的类型，避免存储型 XSS。
+	/// </summary>
+	private static readonly string[] DefaultAllowedExtensions =
+	[
+		".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp", ".ico",
+		".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".pdf", ".txt", ".csv", ".md",
+		".zip", ".rar", ".7z", ".gz", ".tar",
+		".mp3", ".wav", ".ogg", ".mp4", ".webm"
+	];
+
+	/// <summary>
+	/// 读取允许上传的扩展名白名单（配置优先，未配置时使用默认白名单）。
+	/// </summary>
+	private HashSet<string> GetAllowedExtensions()
+	{
+		var configured = configuration.GetValue<string>("oss:allowedExtensions");
+		var raw = configured.IsNotNullOrWhiteSpace()
+			? configured.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+			: DefaultAllowedExtensions;
+		return raw.Select(x => x.StartsWith('.') ? x : "." + x)
+			.Select(x => x.ToLowerInvariant())
+			.ToHashSet();
+	}
 
 	/// <summary>
 	/// 分页查询 OSS 列表（对应 Java 的 <c>queryPageList</c>）
@@ -123,6 +152,12 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient)
 		var contentType = file.ContentType;
 		// 与 Java 的 substring(lastIndexOf(".")) 一致：保留前导点，如 .png
 		var suffix = Path.GetExtension(originalName);
+		// 扩展名白名单：上传目录由宿主同源静态挂载，必须阻止 html/svg 等可执行脚本的类型
+		var normalizedSuffix = (suffix ?? string.Empty).ToLowerInvariant();
+		if (normalizedSuffix.Length == 0 || !GetAllowedExtensions().Contains(normalizedSuffix))
+		{
+			throw new ServiceException($"不支持上传的文件类型：{(suffix.IsNullOrWhiteSpace() ? "无扩展名" : suffix)}");
+		}
 
 		OssFile saved;
 		await using (var stream = file.OpenReadStream())
@@ -143,7 +178,25 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient)
 			Ext1 = JsonSerializer.Serialize(ext, JsonOptions),
 			Service = OssServiceLocal,
 		};
-		await fsql.Insert(oss).ExecuteAffrowsAsync();
+		try
+		{
+			await fsql.Insert(oss).ExecuteAffrowsAsync();
+		}
+		catch
+		{
+			// 数据库写入失败时清理已落盘文件，避免产生孤儿文件
+			try
+			{
+				await ossClient.DeleteAsync(saved.ObjectName);
+			}
+			catch (Exception ex)
+			{
+				Log.Warn(ex, "上传失败后清理文件失败：{0}", saved.ObjectName);
+			}
+
+			throw;
+		}
+
 		return oss.MapTo<SysOssVo>(mapper);
 	}
 
@@ -182,14 +235,28 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient)
 		var list = await fsql.Select<TSysOss>()
 			.Where(x => ids.Contains(x.OssId))
 			.ToListAsync();
-		foreach (var oss in list)
+		// 先删数据库记录，再删物理文件：文件删除失败只会留下孤儿文件，不会出现「记录还在但文件没了」的悬空数据
+		var rows = await fsql.Delete<TSysOss>()
+			.Where(x => ids.Contains(x.OssId))
+			.ExecuteAffrowsAsync();
+		if (rows <= 0)
 		{
-			await ossClient.DeleteAsync(oss.FileName);
+			return false;
 		}
 
-		return await fsql.Delete<TSysOss>()
-			.Where(x => ids.Contains(x.OssId))
-			.ExecuteAffrowsAsync() > 0;
+		foreach (var oss in list)
+		{
+			try
+			{
+				await ossClient.DeleteAsync(oss.FileName);
+			}
+			catch (Exception ex)
+			{
+				Log.Warn(ex, "删除 OSS 文件失败，记录已删除，文件可能成为孤儿：{0}", oss.FileName);
+			}
+		}
+
+		return true;
 	}
 
 	/// <summary>

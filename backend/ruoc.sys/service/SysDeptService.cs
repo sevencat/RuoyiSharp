@@ -174,8 +174,8 @@ public partial class SysDeptService(IFreeSql fsql, IMapper mapper, LoginService 
 			return;
 		}
 
-		// Java 通过 DataPermissionHelper 在 countDeptById 上套部门数据权限；C# 端暂无该设施，
-		// 退化为判断部门是否存在（无数据权限约束时等价于可见全部部门）
+		// Java 通过 DataPermissionHelper 在 countDeptById 上套部门数据权限；C# 端 TSysDept 已标 [DataScope]，
+		// 查询会经全局数据权限过滤器自动附加当前用户的数据范围条件
 		if (!await fsql.Select<TSysDept>().Where(x => x.DeptId == deptId.Value).AnyAsync())
 		{
 			throw new ServiceException("没有权限访问部门数据！");

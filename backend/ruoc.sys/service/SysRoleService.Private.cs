@@ -81,4 +81,24 @@ public partial class SysRoleService
 
 		return rows;
 	}
+
+	/// <summary>
+	/// 踢出持有指定角色的全部用户的在线会话（角色/权限变更后调用）。
+	/// </summary>
+	/// <param name="roleId">角色ID</param>
+	private async Task KickRoleUsersAsync(long? roleId)
+	{
+		if (!roleId.HasValue)
+		{
+			return;
+		}
+
+		var userIds = await fsql.Select<TSysUserRole>()
+			.Where(x => x.RoleId == roleId.Value)
+			.ToListAsync(x => x.UserId);
+		if (userIds.Count > 0)
+		{
+			await onlineService.KickUsersAsync(userIds);
+		}
+	}
 }

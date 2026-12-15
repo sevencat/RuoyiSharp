@@ -47,6 +47,11 @@ public class PushPayloadDTO
 	public long? RefId { get; set; }
 
 	/// <summary>
+	/// 指定接收人ID列表；为空表示全局广播（所有用户可见）
+	/// </summary>
+	public List<long> TargetUserIds { get; set; }
+
+	/// <summary>
 	/// 时间戳
 	/// </summary>
 	public long? Timestamp { get; set; }

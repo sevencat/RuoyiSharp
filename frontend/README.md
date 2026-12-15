@@ -1,7 +1,7 @@
-# ruoyisharp.quasar 部署说明
+# ruoc.quasar 部署说明
 
-Quasar + vxe-table + Element Plus 混合方案的前端工程，替代原 `sevencat.ruoyi.web`。
-后端 `ruoyisharp` 无需任何改动即可直接运行。
+Quasar + vxe-table + Element Plus 混合方案的前端工程，对接后端 `ruoc.admin`。
+后端 `ruoc.admin` 无需任何改动即可直接运行。
 
 ---
 
@@ -13,14 +13,14 @@ Quasar + vxe-table + Element Plus 混合方案的前端工程，替代原 `seven
 | 表格 | vxe-table 4.20 | 26 个数据表格，原生全高滚动 |
 | 表单/弹窗 | Element Plus 2.14 | 保留表单校验、树选择、上传、日期范围 |
 | 构建 | Vite 8 + UnoCSS | |
-| 路由 | vue-router 5（**hash 模式**） | 后端无 SPA 回退，hash 可直接深链刷 |
+| 路由 | vue-router 5（**hash 模式**） | 后端已支持 SPA 回退，hash 模式可兼容任意静态站点 |
 
 ---
 
 ## 二、开发环境
 
 ```bash
-cd F:\github\RuoyiSharp\frontend
+cd frontend
 pnpm install
 pnpm dev          # http://localhost:9000
 ```
@@ -37,11 +37,11 @@ pnpm dev          # http://localhost:9000
 后端启动：
 
 ```bash
-cd F:\github\ruoyi\sevencat.ruoyi\sevencat.ruoyi.admin
+cd backend/ruoc.admin
 dotnet run --no-launch-profile     # 监听 http://*:7050
 ```
 
-依赖：MySQL `127.0.0.1:3307`、Redis `127.0.0.1:6379`（见 `appsettings.json` 与 `.env`）。
+依赖：Redis `127.0.0.1:6379`（或 SQLite，见 `appsettings.json` 与 `.env`，可参考 `.env.example`）。
 空库首次启动会自动建表并写入基础数据。
 
 ---
@@ -60,14 +60,14 @@ pnpm build        # 产物在 dist/
 Debug 运行时的路径示例：
 
 ```
-sevencat.ruoyi\sevencat.ruoyi.admin\bin\Debug\net10.0\www\
+backend\ruoc.admin\bin\Debug\net10.0\www\
 ```
 
 把 `dist` 内容复制进去即可：
 
 ```powershell
-Copy-Item "sevencat.ruoyi.web.quasar\dist\*" `
-          "sevencat.ruoyi\sevencat.ruoyi.admin\bin\Debug\net10.0\www\" -Recurse -Force
+Copy-Item "frontend\dist\*" `
+          "backend\ruoc.admin\bin\Debug\net10.0\www\" -Recurse -Force
 ```
 
 然后访问 `http://localhost:7050/` 即可（与 API 同源，无需额外配置代理或跨域）。
@@ -80,17 +80,13 @@ Copy-Item "sevencat.ruoyi.web.quasar\dist\*" `
 
 ## 四、路由模式：为什么用 hash
 
-后端 `AppModule.cs` 里的 SPA 回退 `MapFallbackToFile` 是**注释状态**，即刷新 `/system/user`
-这类 history 路径会 404。hash 模式（`/#/system/user`）完全不依赖服务端重写，零改动可用。
+后端 `AppModule.cs` 里已启用 SPA 回退 `MapFallbackToFile`，history 路径也能直接刷新。
+当前仍采用 hash 模式（`/#/system/user`），不依赖服务端重写，部署到 nginx / IIS 等纯静态站点时更省事。
 
 如需改为 history：
 
 1. `src/router/index.ts`：`createWebHashHistory` → `createWebHistory`
-2. `sevencat.ruoyi.admin/AppModule.cs`：放开
-   ```csharp
-   app.MapFallbackToFile("{*path:nonfile}", "index.html", wwwOptions);
-   ```
-   注意要放在 `MapControllers` / `MapOpenApi` / `MapQuartzBox` **之后**。
+2. 后端无需额外改动，`AppModule.cs` 的 `MapFallbackToFile` 已就绪（位于 `MapControllers` / `MapOpenApi` / `MapQuartzBox` 之后）。
 
 ---
 

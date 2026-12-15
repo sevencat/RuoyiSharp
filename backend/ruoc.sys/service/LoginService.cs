@@ -1,3 +1,4 @@
+using FreeRedis;
 using SharpBoot.Attributes;
 using MapsterMapper;
 using Microsoft.AspNetCore.Http;
@@ -27,7 +28,8 @@ public class LoginService(
 	CaptchaProperties captchaProperties,
 	PasswordProperties passwordProperties,
 	IFusionCache cache,
-	SysPermissionService sysPermissionService,
+	RedisClient redisClient,
+	SysClientService sysClientService,
 	SysLoginInfoService loginInfoService) : ILoginService
 {
 	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();
@@ -36,6 +38,21 @@ public class LoginService(
 	/// 令牌有效期
 	/// </summary>
 	private static readonly TimeSpan TokenExpire = TimeSpan.FromDays(1);
+
+	/// <summary>
+	/// 密码错误次数缓存有效期（每次失败刷新）
+	/// </summary>
+	private static readonly TimeSpan PasswordErrorExpire = TimeSpan.FromMinutes(10);
+
+	/// <summary>
+	/// SSE 连接票据有效期
+	/// </summary>
+	private static readonly TimeSpan SseTicketExpire = TimeSpan.FromMinutes(5);
+
+	/// <summary>
+	/// 用户状态缓存有效期（秒）
+	/// </summary>
+	private const int UserStatusCacheSeconds = 60;
 
 	/// <summary>
 	/// 登录成功提示消息（对应 Java 的 <c>MessageUtils.message("user.login.success")</c>）
@@ -55,6 +72,7 @@ public class LoginService(
 			}
 
 			var dbuser = await fsql.Select<TSysUser>()
+				.Where(x => x.DelFlag == SystemConstants.NORMAL)
 				.Where(x => x.UserName == username)
 				.FirstAsync();
 			if (dbuser == null)
@@ -80,9 +98,9 @@ public class LoginService(
 
 			if (!BC.Verify(pwd, dbuser.Password))
 			{
-				// 密码错误：累加计数后抛出「密码不正确」，而不是「次数超限」
-				await SetPasswordErrorCount(username, retryCount + 1);
-				Log.Info("登录用户：{0} 密码错误，当前错误次数 {1}/{2}.", username, retryCount + 1,
+				// 密码错误：用 Redis INCR 原子累加计数后抛出「密码不正确」，避免并发请求绕过重试上限
+				var current = await IncrementPasswordErrorCount(username);
+				Log.Info("登录用户：{0} 密码错误，当前错误次数 {1}/{2}.", username, current,
 					passwordProperties.MaxRetryCount);
 				throw new UserException("user.password.not.match", username);
 			}
@@ -93,9 +111,13 @@ public class LoginService(
 			var loginUser = await BuildLoginUser(dbuser);
 			var token = Guid.NewGuid().ToString("N");
 			loginUser.Token = token;
-			FillLoginInfo(loginUser, loginBody.clientId);
+			var client = await sysClientService.QueryByClientId(loginBody.clientId);
+			FillLoginInfo(loginUser, loginBody.clientId, client?.DeviceType);
 			var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
 			await cache.SetAsync(cachekey, loginUser, x => x.SetDuration(TokenExpire));
+			// 记录到在线会话集合，并把用户状态缓存为正常
+			await redisClient.SAddAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
+			await redisClient.SetAsync(GlobalConstants.USER_STATUS_KEY + dbuser.UserId, "1", UserStatusCacheSeconds);
 
 			// 对应 Java 的 AsyncFactory.recordLogininfor(LOGIN_SUCCESS) 与 UserLoginSuccessListener 写回最近登录信息
 			await loginInfoService.RecordLoginInfo(username, loginBody.clientId, SystemConstants.NORMAL,
@@ -104,7 +126,7 @@ public class LoginService(
 
 			var loginVo = new LoginVo();
 			loginVo.AccessToken = token;
-			loginVo.expireqIn = (long)TokenExpire.TotalSeconds;
+			loginVo.ExpireIn = (long)TokenExpire.TotalSeconds;
 			loginVo.ClientId = loginBody.clientId;
 			return loginVo;
 		}
@@ -135,18 +157,23 @@ public class LoginService(
 	/// <returns>已累计的错误次数</returns>
 	private async Task<int> GetPasswordErrorCount(string userName)
 	{
-		var count = await cache.GetOrDefaultAsync<int>(BuildPasswordErrorKey(userName));
-		return count < 0 ? 0 : count;
+		// 直接用 Redis 读写，保证与原子 INCR 使用同一份数据
+		var raw = await redisClient.GetAsync(BuildPasswordErrorKey(userName));
+		return int.TryParse(raw, out var count) && count > 0 ? count : 0;
 	}
 
 	/// <summary>
-	/// 写入账号的密码错误次数
+	/// 原子累加账号的密码错误次数并刷新过期时间
 	/// </summary>
 	/// <param name="userName">登录账号</param>
-	/// <param name="count">错误次数</param>
-	private async Task SetPasswordErrorCount(string userName, int count)
+	/// <returns>累加后的错误次数</returns>
+	private async Task<int> IncrementPasswordErrorCount(string userName)
 	{
-		await cache.SetAsync(BuildPasswordErrorKey(userName), count);
+		var key = BuildPasswordErrorKey(userName);
+		var count = await redisClient.IncrAsync(key);
+		// 每次失败刷新过期时间，避免长期无动作的账号永远保留计数
+		await redisClient.ExpireAsync(key, PasswordErrorExpire);
+		return (int)count;
 	}
 
 	/// <summary>
@@ -160,7 +187,7 @@ public class LoginService(
 			return;
 		}
 
-		await cache.RemoveAsync(BuildPasswordErrorKey(userName));
+		await redisClient.DelAsync(BuildPasswordErrorKey(userName));
 	}
 
 	/// <summary>
@@ -182,15 +209,16 @@ public class LoginService(
 	/// </summary>
 	/// <param name="loginUser">登录用户</param>
 	/// <param name="clientId">客户端id</param>
-	private void FillLoginInfo(LoginUser loginUser, string clientId)
+	/// <param name="deviceType">客户端配置的设备类型，为空时回退 pc</param>
+	private void FillLoginInfo(LoginUser loginUser, string clientId, string deviceType)
 	{
 		var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 		loginUser.LoginTime = now;
 		loginUser.ExpireTime = now + (long)TokenExpire.TotalMilliseconds;
 		// Java 端在线会话的 clientKey 取自登录参数中的客户端id
 		loginUser.ClientKey = clientId;
-		// TODO Java 端 deviceType 取自 sys_client.device_type，C# 端 SysClient 尚未实现，暂固定为 pc
-		loginUser.DeviceType = DeviceType.PC;
+		// deviceType 取自 sys_client.device_type，未匹配到客户端记录时回退为 pc
+		loginUser.DeviceType = deviceType.IsNotNullOrWhiteSpace() ? deviceType : DeviceType.PC;
 
 		var httpctx = httpCtxAccessor.HttpContext;
 		if (httpctx == null)
@@ -248,7 +276,15 @@ public class LoginService(
 		var ret = await TryGetLoginModelFromCache(token);
 		if (ret != null)
 		{
-			httpctx.Items.Add(TokenHttpKey, ret);
+			// 校验账号当前状态：停用 / 删除（或绕过管理端直接改库）后立即失效
+			if (!await IsUserActiveAsync(ret))
+			{
+				ret = null;
+			}
+			else
+			{
+				httpctx.Items.Add(TokenHttpKey, ret);
+			}
 		}
 
 		return ret;
@@ -271,7 +307,112 @@ public class LoginService(
 			token = token.AsSpan(7).ToString();
 		}
 
-		return await cache.GetOrDefaultAsync<LoginUser>(GlobalConstants.USER_TOKEN_KEY + token);
+		var loginUser = await cache.GetOrDefaultAsync<LoginUser>(GlobalConstants.USER_TOKEN_KEY + token);
+		if (loginUser == null)
+		{
+			return null;
+		}
+
+		if (!await IsUserActiveAsync(loginUser))
+		{
+			return null;
+		}
+
+		return loginUser;
+	}
+
+	/// <summary>
+	/// 校验登录用户对应的账号当前是否仍为正常状态（未删除且未停用）。
+	/// 状态结果缓存在 Redis 60 秒，管理端变更状态时会主动清理该缓存。
+	/// </summary>
+	/// <param name="loginUser">登录用户</param>
+	/// <returns>仍有有效返回 true；失效时同时清理 token 缓存与在线索引</returns>
+	private async Task<bool> IsUserActiveAsync(LoginUser loginUser)
+	{
+		if (loginUser.UserId is not long userId)
+		{
+			return false;
+		}
+
+		var statusKey = GlobalConstants.USER_STATUS_KEY + userId;
+		var cached = await redisClient.GetAsync(statusKey);
+		bool active;
+		if (cached == "1")
+		{
+			active = true;
+		}
+		else if (cached == "0")
+		{
+			active = false;
+		}
+		else
+		{
+			var status = await fsql.Select<TSysUser>()
+				.Where(x => x.DelFlag == SystemConstants.NORMAL)
+				.Where(x => x.UserId == userId)
+				.FirstAsync(x => x.Status);
+			active = status != null && status != SystemConstants.DISABLE;
+			await redisClient.SetAsync(statusKey, active ? "1" : "0", UserStatusCacheSeconds);
+		}
+
+		if (!active && loginUser.Token.IsNotNullOrWhiteSpace())
+		{
+			// 账号已停用/删除：清理缓存中的 token 与在线会话索引
+			await cache.RemoveAsync(GlobalConstants.USER_TOKEN_KEY + loginUser.Token);
+			await redisClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, loginUser.Token);
+		}
+
+		return active;
+	}
+
+	/// <summary>
+	/// 为当前登录用户签发 SSE 连接票据（短时效，避免登录 token 出现在 URL 查询串/访问日志里）
+	/// </summary>
+	/// <returns>票据；未登录时返回 null</returns>
+	public async Task<string> CreateSseTicket()
+	{
+		var loginUser = await GetLoginUser();
+		if (loginUser?.UserId is not long userId || loginUser.Token.IsNullOrWhiteSpace())
+		{
+			return null;
+		}
+
+		var ticket = Guid.NewGuid().ToString("N");
+		// 票据值保存 userId 与当前登录 token：SSE 连接以 token 作为连接标识，
+		// 这样在线用户强退（KickOff(userId, token)）仍能精确匹配到该 SSE 连接
+		await cache.SetAsync(GlobalConstants.SSE_TICKET_KEY + ticket, $"{userId}|{loginUser.Token}",
+			options => options.SetDuration(SseTicketExpire));
+		return ticket;
+	}
+
+	/// <summary>
+	/// 解析 SSE 连接票据，返回对应的用户与登录 token
+	/// </summary>
+	/// <param name="ticket">连接票据</param>
+	/// <returns>用户ID与 token；票据无效或会话已过期时返回 null</returns>
+	public async Task<(long UserId, string Token)?> ResolveSseTicket(string ticket)
+	{
+		if (ticket.IsNullOrWhiteSpace())
+		{
+			return null;
+		}
+
+		var raw = await cache.GetOrDefaultAsync<string>(GlobalConstants.SSE_TICKET_KEY + ticket);
+		if (raw.IsNullOrWhiteSpace())
+		{
+			return null;
+		}
+
+		var idx = raw.IndexOf('|');
+		if (idx <= 0 || !long.TryParse(raw[..idx], out var userId))
+		{
+			return null;
+		}
+
+		var loginToken = raw[(idx + 1)..];
+		// 票据有效期内仍需确认会话仍然有效（用户可能已登出或被踢出）
+		var session = await GetLoginUserByToken(loginToken);
+		return session == null ? null : (userId, loginToken);
 	}
 
 	public string TryGetToken(HttpContext httpctx)
@@ -409,8 +550,9 @@ public class LoginService(
 			var token = lu.Token;
 			var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
 			await cache.RemoveAsync(cachekey);
+			await redisClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
 		}
-		catch (Exception ex)
+		catch (Exception)
 		{
 			// ignored
 		}

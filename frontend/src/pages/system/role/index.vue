@@ -27,6 +27,7 @@
 					<el-date-picker
 						v-model="dateRange"
 						value-format="YYYY-MM-DD HH:mm:ss"
+						:default-time="[new Date(2000, 1, 1, 0, 0, 0), new Date(2000, 1, 1, 23, 59, 59)]"
 						type="daterange"
 						range-separator="-"
 						start-placeholder="开始日期"

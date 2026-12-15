@@ -124,14 +124,6 @@
 					/>
 				</q-form>
 
-				<!-- 演示账号：后端种子数据固定，方便首次体验 -->
-				<div class="login-demo">
-					<q-icon name="info" size="14px" />
-					<span>演示账号</span>
-					<code>admin / admin123</code>
-					<q-btn flat dense size="sm" color="primary" no-caps label="填入" @click="fillDemoAccount" />
-				</div>
-
 				<div class="login-card__footer">
 					Copyright © 2018-{{ currentYear }} All Rights Reserved.
 				</div>
@@ -205,11 +197,6 @@ const getCode = async () => {
 	}
 };
 
-const fillDemoAccount = () => {
-	loginForm.value.username = 'admin';
-	loginForm.value.password = 'admin123';
-};
-
 const handleLogin = async () => {
 	loading.value = true;
 	try {
@@ -245,9 +232,6 @@ onMounted(() => {
 	if (username) {
 		loginForm.value.username = username;
 		loginForm.value.rememberMe = rememberMe === 'true';
-	} else {
-		// 首次访问预填演示账号，减少上手成本
-		fillDemoAccount();
 	}
 });
 </script>
@@ -528,38 +512,6 @@ onMounted(() => {
 	font-weight: 500;
 	letter-spacing: 2px;
 	border-radius: 10px;
-}
-
-.login-demo {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin-top: 18px;
-	padding: 8px 12px;
-	border-radius: 8px;
-	background: rgba(25, 118, 210, 0.07);
-	font-size: 12px;
-	color: #56657a;
-}
-
-.login-page--dark .login-demo {
-	background: rgba(255, 255, 255, 0.06);
-	color: rgba(255, 255, 255, 0.7);
-}
-
-.login-demo code {
-	padding: 1px 6px;
-	border-radius: 4px;
-	background: rgba(0, 0, 0, 0.07);
-	font-size: 12px;
-}
-
-.login-page--dark .login-demo code {
-	background: rgba(255, 255, 255, 0.1);
-}
-
-.login-demo .q-btn {
-	margin-left: auto;
 }
 
 .login-card__footer {

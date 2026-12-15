@@ -15,9 +15,9 @@ namespace ruoc.sys.service;
 /// Java 端在线会话存放在 Redis 的 <c>online_tokens:{token}</c>（<c>UserOnlineDTO</c>），token 生命周期由 Sa-Token 维护；
 /// C# 端登录态存放在 FusionCache 的 <c>global:user_token:{token}</c>（<c>LoginUser</c>），因此对应关系调整为：
 /// 1. 会话对象由 <c>UserOnlineDTO</c> 改为 <c>LoginUser</c>，读取后映射为 <c>UserOnlineDTO</c> 返回；
-/// 2. 在线列表改为扫描 Redis 中 <c>global:user_token:*</c> 的 key（对应 Java 的 <c>RedisUtils.keys</c>）；
+/// 2. 在线列表改为读取 Redis Set <c>global:online_tokens</c>（登录时加入、登出/踢出时移除），不再全库扫描 key；
 /// 3. token 是否有效直接以缓存中是否仍存在会话为准（Sa-Token 的 <c>getTokenActiveTimeoutByToken</c> 判断无需实现）；
-/// 4. 强退即移除对应的会话缓存（对应 Java 的 <c>StpUtil.kickoutByTokenValue</c>）。
+/// 4. 强退即移除对应的会话缓存与在线索引（对应 Java 的 <c>StpUtil.kickoutByTokenValue</c>）。
 /// </remarks>
 [Component]
 public class SysUserOnlineService(
@@ -30,6 +30,11 @@ public class SysUserOnlineService(
 	/// 在线会话缓存 key 前缀
 	/// </summary>
 	private const string OnlineTokenKey = GlobalConstants.USER_TOKEN_KEY;
+
+	/// <summary>
+	/// 在线会话 token 集合（Redis Set）
+	/// </summary>
+	private const string OnlineTokenSetKey = GlobalConstants.ONLINE_TOKEN_SET_KEY;
 
 	/// <summary>
 	/// 获取在线用户监控列表，并按 IP 或用户名条件过滤当前有效会话（对应 Java 的 <c>list</c>）。
@@ -85,6 +90,7 @@ public class SysUserOnlineService(
 		// 先取出会话，用于定位对应的 SSE 连接后再清除缓存
 		var target = await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + tokenId);
 		await cache.RemoveAsync(OnlineTokenKey + tokenId);
+		await redisClient.SRemAsync(OnlineTokenSetKey, tokenId);
 		if (target?.UserId is long userId)
 		{
 			// 通知并关闭被强退用户的 SSE 连接
@@ -114,6 +120,7 @@ public class SysUserOnlineService(
 		if (target.GetLoginId() == loginUser.GetLoginId())
 		{
 			await cache.RemoveAsync(OnlineTokenKey + tokenId);
+			await redisClient.SRemAsync(OnlineTokenSetKey, tokenId);
 			if (target.UserId is long userId)
 			{
 				// 通知并关闭被强退设备的 SSE 连接
@@ -123,46 +130,147 @@ public class SysUserOnlineService(
 	}
 
 	/// <summary>
-	/// 扫描 Redis 中的在线会话（对应 Java 的 <c>RedisUtils.keys(ONLINE_TOKEN_KEY + "*")</c> 逐个取缓存）。
+	/// 踢出指定用户的全部在线会话：清理 token 缓存并关闭对应的 SSE 连接。
+	/// </summary>
+	/// <param name="userId">用户ID</param>
+	public async Task KickUserAsync(long userId)
+	{
+		if (userId <= 0)
+		{
+			return;
+		}
+
+		await KickUsersAsync([userId]);
+	}
+
+	/// <summary>
+	/// 批量踢出多个用户的全部在线会话：清理 token 缓存并关闭对应的 SSE 连接。
+	/// </summary>
+	/// <param name="userIds">用户ID集合</param>
+	public async Task KickUsersAsync(IEnumerable<long> userIds)
+	{
+		if (userIds == null)
+		{
+			return;
+		}
+
+		var ids = userIds.Where(x => x > 0).Distinct().ToHashSet();
+		if (ids.Count == 0)
+		{
+			return;
+		}
+
+		var entries = await GetOnlineSessionEntriesAsync();
+		foreach (var (token, session) in entries)
+		{
+			if (session.UserId is long uid && ids.Contains(uid))
+			{
+				await cache.RemoveAsync(OnlineTokenKey + token);
+				await redisClient.SRemAsync(OnlineTokenSetKey, token);
+			}
+		}
+
+		foreach (var id in ids)
+		{
+			await sseManager.KickOffAll(id);
+		}
+	}
+
+	/// <summary>
+	/// 清理指定用户的账号状态缓存（用户状态变更 / 删除后调用，下次登录态校验会重新读库）
+	/// </summary>
+	/// <param name="userId">用户ID</param>
+	public async Task InvalidateUserStatusCacheAsync(long userId)
+	{
+		if (userId <= 0)
+		{
+			return;
+		}
+
+		await redisClient.DelAsync(GlobalConstants.USER_STATUS_KEY + userId);
+	}
+
+	/// <summary>
+	/// 踢出全部在线会话（菜单等全局权限数据变更后调用）。
+	/// </summary>
+	public async Task KickAllAsync()
+	{
+		var entries = await GetOnlineSessionEntriesAsync();
+		if (entries.Count == 0)
+		{
+			return;
+		}
+
+		foreach (var (token, _) in entries)
+		{
+			await cache.RemoveAsync(OnlineTokenKey + token);
+		}
+
+		await redisClient.DelAsync(OnlineTokenSetKey);
+
+		foreach (var userId in entries
+			         .Where(x => x.User.UserId.HasValue)
+			         .Select(x => x.User.UserId.Value)
+			         .Distinct())
+		{
+			await sseManager.KickOffAll(userId);
+		}
+	}
+
+	/// <summary>
+	/// 获取在线会话列表
 	/// </summary>
 	/// <returns>仍有效的登录会话列表</returns>
 	private async Task<List<LoginUser>> GetOnlineSessions()
 	{
-		// FusionCache 写入分布式缓存时会在 key 上追加 wire format 版本等修饰符（如 v2:），
-		// 故此处用通配符前后匹配，避免依赖其内部 key 格式
-		var keys = await redisClient.KeysAsync("*" + OnlineTokenKey + "*");
-		var tasks = keys.Select(async key =>
-		{
-			var token = ExtractToken(key);
-			if (token == null)
-			{
-				return null;
-			}
-
-			return await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + token);
-		});
-		var sessions = await Task.WhenAll(tasks);
-		// 已过期的会话（缓存已被清理）直接跳过，对应 Java 中对 null 的剔除
-		return sessions.Where(x => x != null).ToList();
+		var entries = await GetOnlineSessionEntriesAsync();
+		return entries.Select(x => x.User).ToList();
 	}
 
 	/// <summary>
-	/// 从 Redis key 中截取 token 部分（key 形如 <c>[修饰符:]global:user_token:{token}[:修饰符]</c>）。
+	/// 从在线会话索引（Redis Set）取回仍有效的「token + 登录会话」条目，并顺带剔除已过期的 token。
 	/// </summary>
-	/// <param name="key">Redis key</param>
-	/// <returns>token，无法识别时返回 null</returns>
-	private static string ExtractToken(string key)
+	private async Task<List<(string Token, LoginUser User)>> GetOnlineSessionEntriesAsync()
 	{
-		var idx = key.IndexOf(OnlineTokenKey, StringComparison.Ordinal);
-		if (idx < 0)
+		var tokens = await redisClient.SMembersAsync(OnlineTokenSetKey);
+		if (tokens == null || tokens.Length == 0)
 		{
-			return null;
+			return [];
 		}
 
-		var start = idx + OnlineTokenKey.Length;
-		var end = key.IndexOf(':', start);
-		var token = end < 0 ? key[start..] : key[start..end];
-		return token.Length == 0 ? null : token;
+		var tasks = tokens.Select(async token =>
+		{
+			if (token.IsNullOrWhiteSpace())
+			{
+				return ((string Token, LoginUser User)?)null;
+			}
+
+			var session = await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + token);
+			return session == null ? null : (token, session);
+		});
+		var sessions = await Task.WhenAll(tasks);
+
+		var result = new List<(string Token, LoginUser User)>();
+		var expiredTokens = new List<string>();
+		for (var i = 0; i < sessions.Length; i++)
+		{
+			if (sessions[i].HasValue)
+			{
+				result.Add(sessions[i].Value);
+			}
+			else if (tokens[i].IsNotNullOrWhiteSpace())
+			{
+				expiredTokens.Add(tokens[i]);
+			}
+		}
+
+		// 清理索引里已过期的 token（用户登出/过期后 token 缓存被删除，但集合成员需显式移除）
+		if (expiredTokens.Count > 0)
+		{
+			await redisClient.SRemAsync(OnlineTokenSetKey, expiredTokens.ToArray());
+		}
+
+		return result;
 	}
 
 	/// <summary>

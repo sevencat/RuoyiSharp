@@ -19,7 +19,8 @@ namespace ruoc.sys.service;
 /// 系统访问记录业务层（对应 Java 的 <c>ISysLoginInfoService</c> / <c>SysLoginInfoServiceImpl</c>）
 /// </summary>
 [Component]
-public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAccessor httpCtxAccessor)
+public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAccessor httpCtxAccessor,
+	SysClientService sysClientService)
 {
 	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();
 
@@ -100,8 +101,8 @@ public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAcce
 			InfoId = IdGenUtil.NextId(),
 			UserName = loginUser?.Username ?? userName,
 			ClientKey = loginUser?.ClientKey ?? clientId,
-			// Java 端取自 sys_client.device_type，SysClient 尚未实现前固定为 pc
-			DeviceType = loginUser?.DeviceType ?? DeviceType.PC,
+			// Java 端取自 sys_client.device_type，未匹配到客户端配置时回退为 pc
+			DeviceType = loginUser?.DeviceType ?? await ResolveDeviceTypeAsync(clientId) ?? DeviceType.PC,
 			Ipaddr = loginUser?.Ipaddr,
 			LoginLocation = loginUser?.LoginLocation,
 			Browser = loginUser?.Browser,
@@ -124,6 +125,30 @@ public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAcce
 		{
 			Log.Error(ex, "记录登录日志失败:{0}", info.UserName);
 			return 0;
+		}
+	}
+
+	/// <summary>
+	/// 按客户端标识查询设备类型；客户端不存在或查询异常时返回 null。
+	/// </summary>
+	/// <param name="clientId">客户端标识</param>
+	/// <returns>设备类型</returns>
+	private async Task<string> ResolveDeviceTypeAsync(string clientId)
+	{
+		if (clientId.IsNullOrWhiteSpace())
+		{
+			return null;
+		}
+
+		try
+		{
+			var client = await sysClientService.QueryByClientId(clientId);
+			return client?.DeviceType;
+		}
+		catch (Exception ex)
+		{
+			Log.Warn(ex, "查询客户端设备类型失败:{0}", clientId);
+			return null;
 		}
 	}
 

@@ -8,6 +8,7 @@ using ruoc.common.log.attr;
 using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -92,6 +93,12 @@ public class SysConfigController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysConfigBo config)
 	{
+		var error = BoValidation.ValidateConfig(config, false);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await configService.CheckConfigKeyUnique(config))
 		{
 			return R.Fail($"新增参数'{config.ConfigName}'失败，参数键名已存在");
@@ -113,6 +120,12 @@ public class SysConfigController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysConfigBo config)
 	{
+		var error = BoValidation.ValidateConfig(config, true);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await configService.CheckConfigKeyUnique(config))
 		{
 			return R.Fail($"修改参数'{config.ConfigName}'失败，参数键名已存在");
@@ -134,6 +147,12 @@ public class SysConfigController(
 	[HttpPut("updateByKey")]
 	public async Task<R> UpdateByKey([FromBody] SysConfigBo config)
 	{
+		var error = BoValidation.ValidateConfig(config, true);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		await configService.UpdateConfig(config);
 		return R.Ok();
 	}

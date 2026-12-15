@@ -16,11 +16,12 @@ namespace ruoc.sys.service;
 /// 角色业务层（对应 Java 的 <c>SysRoleServiceImpl</c>）
 /// </summary>
 /// <remarks>
-/// Java 中依赖数据权限的 <c>checkRoleDataScope</c> / <c>selectRoleCount</c> 需要
-/// <c>DataPermissionHelper</c> 支撑，C# 端暂无该设施，对应实现已退化为「主键存在性校验」。
+/// Java 中依赖数据权限的 <c>checkRoleDataScope</c> / <c>selectRoleCount</c> 由全局数据权限过滤器
+/// （<c>[DataScope]</c> + FreeSql GlobalFilter）支撑，C# 端查询本身已自动附加数据范围条件。
 /// </remarks>
 [Component]
-public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService loginService)
+public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService loginService,
+	SysUserOnlineService onlineService)
 {
 	/// <summary>
 	/// 删除标志（0代表存在 1代表删除），对应 Java 实体字段上的 <c>@TableLogic</c> 逻辑删除
@@ -263,7 +264,8 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 			return;
 		}
 
-		// Java 通过 @DataPermission 的 selectRoleCount 套数据权限；C# 端暂无该设施，退化为主键存在性校验
+		// Java 通过 @DataPermission 的 selectRoleCount 套数据权限；C# 端 TSysRole 已标 [DataScope]，
+		// 查询会经全局数据权限过滤器自动附加当前用户的数据范围条件
 		var count = await fsql.Select<TSysRole>()
 			.Where(x => x.DelFlag == SystemConstants.NORMAL)
 			.Where(x => roleIds.Contains(x.RoleId))
@@ -322,7 +324,14 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 		}
 
 		role.UpdateBy ??= await loginService.GetLoginuid();
-		return await fsql.Update<TSysRole>().SetSourceIgnore(role).Where(a => a.RoleId == role.RoleId).ExecuteAffrowsAsync();
+		var rows = await fsql.Update<TSysRole>().SetSourceIgnore(role).Where(a => a.RoleId == role.RoleId).ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 角色标识 / 状态等变化会影响持有该角色的用户权限，踢出相关用户的在线会话
+			await KickRoleUsersAsync(role.RoleId);
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -337,7 +346,7 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 		var loginUid = await loginService.GetLoginuid();
 
 		// 角色主体、菜单权限关联、数据权限关联三处写库必须同事务
-		return fsql.UseTransaction(() =>
+		var rows = fsql.UseTransaction(() =>
 		{
 			var role = bo.MapTo<TSysRole>(mapper);
 			role.UpdateBy ??= loginUid;
@@ -349,6 +358,13 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 			fsql.Delete<TSysRoleDept>().Where(x => x.RoleId == role.RoleId).ExecuteAffrows();
 			return InsertRoleDept(bo);
 		});
+		if (rows > 0)
+		{
+			// 角色菜单权限 / 数据权限变化，踢出持有该角色的用户
+			await KickRoleUsersAsync(bo.RoleId);
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -377,10 +393,17 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 			update = update.Set(x => x.UpdateBy, updateBy.Value);
 		}
 
-		return await update
+		var rows = await update
 			.Set(x => x.UpdateTime, DateTime.Now)
 			.Where(x => x.RoleId == roleId.Value)
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 角色状态变化影响持有该角色的用户权限，踢出相关在线会话
+			await KickRoleUsersAsync(roleId);
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -442,8 +465,12 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 			.Where(x => x.RoleId == userRole.RoleId)
 			.Where(x => x.UserId == userRole.UserId)
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 取消授权后旧 token 中的权限集合失效，踢出该用户
+			await onlineService.KickUserAsync(userRole.UserId);
+		}
 
-		// Java 通过 OnlineUserCleanEvent.byUserIds(userRole.getUserId()) 踢出在线用户；C# 端无事件总线，未实现
 		return rows;
 	}
 
@@ -470,8 +497,12 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 			.Where(x => x.RoleId == roleId.Value)
 			.Where(x => userIds.Contains(x.UserId))
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 取消授权后旧 token 中的权限集合失效，踢出相关用户
+			await onlineService.KickUsersAsync(userIds);
+		}
 
-		// Java 通过 OnlineUserCleanEvent.byUserIds(userIds) 踢出在线用户；C# 端无事件总线，未实现
 		return rows;
 	}
 
@@ -495,6 +526,12 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 			var list = userIds.Select(userId => new TSysUserRole { UserId = userId, RoleId = roleId }).ToList();
 			var affrows = await fsql.Insert(list).ExecuteAffrowsAsync();
 			rows = affrows > 0 ? list.Count : 0;
+		}
+
+		if (rows > 0 && userIds is { Count: > 0 })
+		{
+			// 新授权角色后旧 token 中的权限集合不完整，踢出重新登录
+			await onlineService.KickUsersAsync(userIds);
 		}
 
 		return rows;

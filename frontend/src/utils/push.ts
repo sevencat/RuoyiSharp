@@ -4,6 +4,7 @@ import { getMessageBox } from '@/api/system/message';
 import { useNoticeStore } from '@/store/modules/notice';
 import { useUserStore } from '@/store/modules/user';
 import { getToken } from '@/utils/auth';
+import request from '@/utils/request';
 import { isMessageRead } from '@/utils/message-read';
 import { parsePushMessage, resolveNoticeGroup, resolveNoticeTitle, shouldAppendNotice } from '@/utils/push-message';
 
@@ -77,13 +78,20 @@ const toNoticeItem = (item: MessageVO) => {
 	};
 };
 
-const buildSseUrl = (path: string) => {
-	return `${import.meta.env.VITE_APP_BASE_API}${path}?Authorization=Bearer ${getToken()}&clientid=${import.meta.env.VITE_APP_CLIENT_ID}`;
+const fetchSseTicket = async (path: string): Promise<string | null> => {
+	try {
+		const res = await request({
+			url: `${path}/ticket`,
+			method: 'post'
+		});
+		return (res as any)?.data ?? null;
+	} catch {
+		return null;
+	}
 };
 
-const buildWsUrl = (path: string) => {
-	const protocol = window.location.protocol === 'https:' ? 'wss://' : 'ws://';
-	return `${protocol}${window.location.host}${buildSseUrl(path)}`;
+const buildSseUrl = (path: string, ticket: string) => {
+	return `${import.meta.env.VITE_APP_BASE_API}${path}?ticket=${encodeURIComponent(ticket)}&clientid=${import.meta.env.VITE_APP_CLIENT_ID}`;
 };
 
 const initSsePush = (url: string) => {
@@ -111,43 +119,20 @@ const initSsePush = (url: string) => {
 	stopPushWatchers.push(stopErrorWatch, stopDataWatch);
 };
 
-const initWsPush = (url: string) => {
-	const { close } = useWebSocket(url, {
-		autoReconnect: {
-			retries: 3,
-			delay: 1000,
-			onFailed() {
-				console.warn('websocket重连失败');
-			}
-		},
-		heartbeat: {
-			message: 'ping',
-			interval: 10000,
-			pongTimeout: 2000
-		},
-		onMessage: (_, e) => {
-			if (String(e.data) === 'pong') {
-				return;
-			}
-			handlePushMessage(String(e.data));
-		}
-	});
-	closePushConnection = close;
-};
-
-export const initPush = () => {
+export const initPush = async () => {
 	closePush();
 	if (import.meta.env.VITE_APP_MESSAGE_ENABLED === 'false') {
 		return;
 	}
 	pushKicked = false;
 	const path = import.meta.env.VITE_APP_MESSAGE_PATH || '/resource/message';
-	const transport = import.meta.env.VITE_APP_MESSAGE_TRANSPORT || 'sse';
-	if (transport.toLowerCase() === 'websocket') {
-		initWsPush(buildWsUrl(path));
+	// EventSource 不能自定义请求头，先通过普通接口拿短期票据，再拼到连接 URL 上
+	const ticket = await fetchSseTicket(path);
+	if (!ticket || !getToken()) {
 		return;
 	}
-	initSsePush(buildSseUrl(path));
+	// 后端目前只提供 SSE 端点，不支持 WebSocket
+	initSsePush(buildSseUrl(path, ticket));
 };
 
 export const initMessageBox = async () => {
@@ -184,7 +169,7 @@ const resumePushIfNeeded = () => {
 		try {
 			await initMessageBox();
 		} finally {
-			initPush();
+			await initPush();
 		}
 	}, 300);
 };

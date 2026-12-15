@@ -118,8 +118,9 @@ public static class DataPermissionHelper
 			return false;
 		}
 
+		// 非超管一律启用过滤器；没有可用角色时由 BuildPredicate 返回恒假条件（fail-closed），不能放行
 		var user = CurrentUser();
-		return user != null && !user.IsSuperAdmin() && user.Roles is { Count: > 0 };
+		return user != null && !user.IsSuperAdmin();
 	}
 
 	/// <summary>

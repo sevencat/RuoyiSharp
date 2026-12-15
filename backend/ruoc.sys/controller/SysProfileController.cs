@@ -8,6 +8,7 @@ using ruoc.common.log.attr;
 using ruoc.common.util;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 using BC = BCrypt.Net.BCrypt;
 
@@ -58,6 +59,12 @@ public class SysProfileController(SysUserService userService, LoginService login
 	[HttpPut]
 	public async Task<R> UpdateProfile([FromBody] SysUserProfileBo profile)
 	{
+		var error = BoValidation.ValidateProfile(profile);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		var loginUser = await loginService.GetLoginUser();
 		if (loginUser?.UserId is not { } userId)
 		{
@@ -107,6 +114,12 @@ public class SysProfileController(SysUserService userService, LoginService login
 	[HttpPut("updatePwd")]
 	public async Task<R> UpdatePwd([FromBody] SysUserPasswordBo bo)
 	{
+		var error = BoValidation.ValidatePassword(bo);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		var loginUser = await loginService.GetLoginUser();
 		if (loginUser?.UserId is not { } userId)
 		{

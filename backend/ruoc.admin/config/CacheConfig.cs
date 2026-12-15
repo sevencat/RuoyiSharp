@@ -30,6 +30,11 @@ public class CacheConfig
 	public RedisClient CreateRedisClient(IConfiguration cfg)
 	{
 		var redisurl = cfg.GetValue<string>("cache:redisurl");
+		if (redisurl.IsNullOrWhiteSpace())
+		{
+			throw new InvalidOperationException("cache:redisurl 未配置，请在 .env 或 appsettings.json 中配置 Redis 连接串");
+		}
+
 		var cli = new RedisClient(redisurl);
 		cli.Serialize = obj => obj.ToJson();
 		cli.Deserialize = (json, type) => JsonSerializer.Deserialize(json, type);

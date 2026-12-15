@@ -132,11 +132,13 @@ onMounted(async () => {
 		document.documentElement.classList.remove('dark');
 	}
 
-	// 未读消息与 SSE 推送
+	// 未读消息与 SSE 推送：消息盒子加载失败不应中断页面初始化，SSE 仍照常连接
 	try {
 		await initMessageBox();
+	} catch (err) {
+		console.warn('初始化消息盒子失败:', err);
 	} finally {
-		initPush();
+		await initPush();
 	}
 });
 </script>

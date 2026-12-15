@@ -8,6 +8,7 @@ using ruoc.common.log.attr;
 using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -77,6 +78,12 @@ public class SysDictTypeController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysDictTypeBo dict)
 	{
+		var error = BoValidation.ValidateDictType(dict);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await dictTypeService.CheckDictTypeUnique(dict))
 		{
 			return R.Fail($"新增字典'{dict.DictName}'失败，字典类型已存在");
@@ -97,6 +104,12 @@ public class SysDictTypeController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysDictTypeBo dict)
 	{
+		var error = BoValidation.ValidateDictType(dict);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await dictTypeService.CheckDictTypeUnique(dict))
 		{
 			return R.Fail($"修改字典'{dict.DictName}'失败，字典类型已存在");

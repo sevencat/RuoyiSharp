@@ -24,9 +24,9 @@ public partial class SysUserService(
 	IFreeSql fsql,
 	IMapper mapper,
 	LoginService loginService,
+	SysUserOnlineService onlineService,
 	SysDeptService deptService,
 	SysRoleService roleService,
-	SysPostService postService,
 	SysConfigService configService,
 	ExcelDictFormatConverter dictFormatConverter)
 {
@@ -107,7 +107,10 @@ public partial class SysUserService(
 	// Java 原注解 @Cacheable(cacheNames = CacheNames.SYS_USER_NAME)：C# 端暂无该缓存，未实现
 	public async Task<SysUserVo> SelectUserById(long userId)
 	{
-		var user = await fsql.Select<TSysUser>().Where(x => x.UserId == userId).ToOneAsync();
+		var user = await fsql.Select<TSysUser>()
+			.Where(x => x.DelFlag == SystemConstants.NORMAL)
+			.Where(x => x.UserId == userId)
+			.ToOneAsync();
 		if (user == null)
 		{
 			return null;
@@ -145,7 +148,10 @@ public partial class SysUserService(
 	// Java 原注解 @Cacheable(cacheNames = CacheNames.SYS_USER_NAME)：C# 端暂无该缓存，未实现
 	public async Task<SysUserVo> SelectUserByUserName(string userName)
 	{
-		var user = await fsql.Select<TSysUser>().Where(x => x.UserName == userName).ToOneAsync();
+		var user = await fsql.Select<TSysUser>()
+			.Where(x => x.DelFlag == SystemConstants.NORMAL)
+			.Where(x => x.UserName == userName)
+			.ToOneAsync();
 		if (user == null)
 		{
 			return null;
@@ -304,6 +310,7 @@ public partial class SysUserService(
 	public async Task<bool> CheckUserNameUnique(SysUserBo user)
 	{
 		var exist = await fsql.Select<TSysUser>()
+			.Where(x => x.DelFlag == SystemConstants.NORMAL)
 			.Where(x => x.UserName == user.UserName)
 			.WhereIf(user.UserId.HasValue, x => x.UserId != user.UserId)
 			.AnyAsync();
@@ -319,6 +326,7 @@ public partial class SysUserService(
 	public async Task<bool> CheckPhoneUnique(SysUserBo user)
 	{
 		var exist = await fsql.Select<TSysUser>()
+			.Where(x => x.DelFlag == SystemConstants.NORMAL)
 			.Where(x => x.PhoneNumber == user.PhoneNumber)
 			.WhereIf(user.UserId.HasValue, x => x.UserId != user.UserId)
 			.AnyAsync();
@@ -334,6 +342,7 @@ public partial class SysUserService(
 	public async Task<bool> CheckEmailUnique(SysUserBo user)
 	{
 		var exist = await fsql.Select<TSysUser>()
+			.Where(x => x.DelFlag == SystemConstants.NORMAL)
 			.Where(x => x.Email == user.Email)
 			.WhereIf(user.UserId.HasValue, x => x.UserId != user.UserId)
 			.AnyAsync();
@@ -370,9 +379,12 @@ public partial class SysUserService(
 			return;
 		}
 
-		// Java 通过 DataPermissionHelper 在 countUserById 上套用户数据权限；C# 端暂无该设施，
-		// 退化为判断用户是否存在（无数据权限约束时等价于可见全部用户）
-		if (!await fsql.Select<TSysUser>().Where(x => x.UserId == userId.Value).AnyAsync())
+		// Java 通过 DataPermissionHelper 在 countUserById 上套用户数据权限；C# 端 TSysUser 已标 [DataScope]，
+		// 查询会经全局数据权限过滤器自动附加当前用户的数据范围条件
+		if (!await fsql.Select<TSysUser>()
+			    .Where(x => x.DelFlag == SystemConstants.NORMAL)
+			    .Where(x => x.UserId == userId.Value)
+			    .AnyAsync())
 		{
 			throw new ServiceException("没有权限访问用户数据！");
 		}
@@ -414,7 +426,7 @@ public partial class SysUserService(
 		var loginUid = await loginService.GetLoginuid();
 
 		// 用户主体、用户-角色、用户-岗位三处写库必须同事务，避免中途失败留下脏关联
-		return fsql.UseTransaction(() =>
+		var rows = fsql.UseTransaction(() =>
 		{
 			// 删除用户与角色的关联后重建
 			fsql.Delete<TSysUserRole>().Where(x => x.UserId == userId).ExecuteAffrows();
@@ -434,6 +446,14 @@ public partial class SysUserService(
 				.Where(a => a.UserId == userId)
 				.ExecuteAffrows();
 		});
+		// 用户资料 / 角色可能变化，踢出在线会话使其重新登录获取最新权限
+		if (rows > 0)
+		{
+			await onlineService.KickUserAsync(userId);
+			await onlineService.InvalidateUserStatusCacheAsync(userId);
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -484,12 +504,20 @@ public partial class SysUserService(
 	/// <returns>影响行数</returns>
 	public async Task<int> UpdateUserStatus(long userId, string status)
 	{
-		return await fsql.Update<TSysUser>()
+		var rows = await fsql.Update<TSysUser>()
 			.Set(x => x.Status, status)
 			.Set(x => x.UpdateTime, DateTime.Now)
 			.Set(x => x.UpdateBy, await loginService.GetLoginuid())
 			.Where(x => x.UserId == userId)
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 停用（或状态变更）后旧 token 不能继续使用，并清理状态缓存
+			await onlineService.KickUserAsync(userId);
+			await onlineService.InvalidateUserStatusCacheAsync(userId);
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -500,12 +528,19 @@ public partial class SysUserService(
 	/// <returns>影响行数</returns>
 	public async Task<int> ResetUserPwd(long userId, string password)
 	{
-		return await fsql.Update<TSysUser>()
+		var rows = await fsql.Update<TSysUser>()
 			.Set(x => x.Password, password)
 			.Set(x => x.UpdateTime, DateTime.Now)
 			.Set(x => x.UpdateBy, await loginService.GetLoginuid())
 			.Where(x => x.UserId == userId)
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 密码变更后旧 token 失效，强制重新登录
+			await onlineService.KickUserAsync(userId);
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -513,15 +548,20 @@ public partial class SysUserService(
 	/// </summary>
 	/// <param name="userIds">用户ID数组</param>
 	/// <returns>影响行数</returns>
-	public Task<int> DeleteUserByIds(long[] userIds)
+	public async Task<int> DeleteUserByIds(long[] userIds)
 	{
+		if (userIds == null || userIds.Length == 0)
+		{
+			return 0;
+		}
+
 		foreach (var userId in userIds)
 		{
 			CheckUserAllowed(userId);
 		}
 
 		// 关联清理与逻辑删除必须同事务
-		return Task.FromResult(fsql.UseTransaction(() =>
+		var rows = fsql.UseTransaction(() =>
 		{
 			// 删除用户与角色 / 岗位的关联
 			fsql.Delete<TSysUserRole>().Where(x => userIds.Contains(x.UserId)).ExecuteAffrows();
@@ -532,7 +572,18 @@ public partial class SysUserService(
 				.Set(x => x.DelFlag, DEL_FLAG_DELETED)
 				.Where(x => userIds.Contains(x.UserId))
 				.ExecuteAffrows();
-		}));
+		});
+		if (rows > 0)
+		{
+			// 删除后立即踢出在线会话并清理状态缓存，不能让旧 token 继续访问
+			await onlineService.KickUsersAsync(userIds);
+			foreach (var userId in userIds)
+			{
+				await onlineService.InvalidateUserStatusCacheAsync(userId);
+			}
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -540,7 +591,7 @@ public partial class SysUserService(
 	/// </summary>
 	/// <param name="userId">用户ID</param>
 	/// <param name="roleIds">角色ID数组</param>
-	public Task InsertUserAuth(long userId, long[] roleIds)
+	public async Task InsertUserAuth(long userId, long[] roleIds)
 	{
 		// 先清空再重建用户-角色关联，两次写库同事务
 		fsql.UseTransaction(() =>
@@ -548,8 +599,8 @@ public partial class SysUserService(
 			fsql.Delete<TSysUserRole>().Where(x => x.UserId == userId).ExecuteAffrows();
 			InsertUserRole(roleIds, userId);
 		});
-
-		return Task.CompletedTask;
+		// 用户角色变化后旧 token 中的权限集合失效，踢出重新登录
+		await onlineService.KickUserAsync(userId);
 	}
 
 	/// <summary>

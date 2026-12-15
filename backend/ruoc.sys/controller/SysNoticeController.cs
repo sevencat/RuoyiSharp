@@ -9,6 +9,7 @@ using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.dto;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -61,6 +62,12 @@ public class SysNoticeController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysNoticeBo notice)
 	{
+		var error = BoValidation.ValidateNotice(notice);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		var rows = await noticeService.InsertNotice(notice);
 		if (rows <= 0)
 		{
@@ -80,7 +87,7 @@ public class SysNoticeController(
 		};
 
 		// Java 为 messageService.publishAll(...)，即「写入 sys_message + PushHelper 推送在线用户」；
-		// C# 端暂无 SSE / WebSocket 推送设施，仅把公告写入消息盒子，前端通过消息盒子接口读取。
+		// C# 端由 SysMessageService.PublishAll 落库并通过 SseManager 广播在线用户，前端也可经消息盒子接口读取。
 		// 传入 noticeId 作为 RefId：公告后续被删除/修改时据此反向清理或同步消息，避免出现孤儿消息。
 		await messageService.PublishAll(PushPayloadDTO.Of(
 			PushTypeEnum.Notice,
@@ -104,6 +111,12 @@ public class SysNoticeController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysNoticeBo notice)
 	{
+		var error = BoValidation.ValidateNotice(notice);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		var rows = await noticeService.UpdateNotice(notice);
 		if (rows <= 0)
 		{

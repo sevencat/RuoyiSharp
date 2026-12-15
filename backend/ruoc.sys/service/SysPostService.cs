@@ -19,8 +19,8 @@ namespace ruoc.sys.service;
 /// <remarks>
 /// Java 接口中 <c>selectPostAll</c> / <c>selectPostsByUserId</c> / <c>selectPostNamesByIds</c> /
 /// <c>deletePostById</c> 属于其他模块的调用入口，本项目暂无调用方，未实现。
-/// Java 中依赖数据权限的 <c>checkPostDataScope</c> / <c>selectPostCount</c> 需要
-/// <c>DataPermissionHelper</c> 支撑，C# 端暂无该设施，故未实现。
+/// Java 中依赖数据权限的 <c>checkPostDataScope</c> / <c>selectPostCount</c> 由全局数据权限过滤器
+/// （<c>[DataScope]</c> + FreeSql GlobalFilter）支撑，C# 端查询本身已自动附加数据范围条件。
 /// Java 端 VO 上的 <c>@Translation(type = TransConstant.DEPT_ID_TO_NAME, mapper = "deptId")</c>
 /// 由翻译插件自动回填 <c>deptName</c>，C# 端无翻译注解，改为查询后按 <c>DeptId</c> 手工回填。
 /// </remarks>

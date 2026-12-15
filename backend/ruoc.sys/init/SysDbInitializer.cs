@@ -141,13 +141,87 @@ public static class SysDbInitializer
 			}
 
 			fsql.CodeFirst.SyncStructure<TSysMessage>();
-			Log.Info("sys_message 表结构同步完成（补齐 ref_id 等新增列）");
+			// 消息接收人关联表：新增表与旧数据回填
+			fsql.CodeFirst.SyncStructure<TSysMessageReceiver>();
+			BackfillMessageReceivers(fsql);
+			Log.Info("sys_message / sys_message_receiver 表结构同步完成（补齐 ref_id 等新增列并回填接收人）");
 		}
 		catch (Exception ex)
 		{
 			// 同步失败不应阻断启动：消息表只影响消息盒子，不阻塞登录与业务功能
 			Log.Warn(ex, "sys_message 表结构同步失败，消息盒子的业务关联清理功能将不可用");
 		}
+	}
+
+	/// <summary>
+	/// 为已有 <c>sys_message</c> 数据补齐 <c>sys_message_receiver</c> 关联行（旧数据从 send_user_ids 迁移）
+	/// </summary>
+	/// <param name="fsql">FreeSql 实例</param>
+	private static void BackfillMessageReceivers(IFreeSql fsql)
+	{
+		var existingIds = fsql.Select<TSysMessageReceiver>()
+			.Distinct()
+			.ToList(r => r.MessageId)
+			.ToHashSet();
+		var messages = fsql.Select<TSysMessage>()
+			.ToList(m => new { m.MessageId, m.SendUserIds });
+		if (messages.Count == 0)
+		{
+			return;
+		}
+
+		var rows = new List<TSysMessageReceiver>();
+		foreach (var message in messages)
+		{
+			if (existingIds.Contains(message.MessageId))
+			{
+				continue;
+			}
+
+			var userIds = ParseUserIds(message.SendUserIds);
+			rows.AddRange(userIds.Select(userId => new TSysMessageReceiver
+			{
+				MessageId = message.MessageId,
+				UserId = userId
+			}));
+		}
+
+		if (rows.Count == 0)
+		{
+			return;
+		}
+
+		for (var i = 0; i < rows.Count; i += 300)
+		{
+			fsql.Insert(rows.Skip(i).Take(300).ToList()).ExecuteAffrows();
+		}
+
+		Log.Info("已为 {0} 条历史消息回填 {1} 条接收人记录", rows.Select(x => x.MessageId).Distinct().Count(), rows.Count);
+	}
+
+	/// <summary>
+	/// 解析旧字段 <c>send_user_ids</c> 为接收人ID集合；空值或全部非法时回退为全局广播 0
+	/// </summary>
+	private static List<long> ParseUserIds(string sendUserIds)
+	{
+		var ids = new List<long>();
+		if (!string.IsNullOrWhiteSpace(sendUserIds))
+		{
+			foreach (var item in sendUserIds.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+			{
+				if (long.TryParse(item, out var id))
+				{
+					ids.Add(id);
+				}
+			}
+		}
+
+		if (ids.Count == 0)
+		{
+			ids.Add(0L);
+		}
+
+		return ids.Distinct().ToList();
 	}
 
 	/// <summary>

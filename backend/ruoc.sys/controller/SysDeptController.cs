@@ -7,6 +7,7 @@ using ruoc.common.log.attr;
 using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -71,6 +72,12 @@ public class SysDeptController(SysDeptService deptService, SysPostService postSe
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysDeptBo dept)
 	{
+		var error = BoValidation.ValidateDept(dept, false);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await deptService.CheckDeptNameUnique(dept))
 		{
 			return R.Fail($"新增部门'{dept.DeptName}'失败，部门名称已存在");
@@ -90,6 +97,12 @@ public class SysDeptController(SysDeptService deptService, SysPostService postSe
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysDeptBo dept)
 	{
+		var error = BoValidation.ValidateDept(dept, true);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		await deptService.CheckDeptDataScope(dept.DeptId);
 
 		if (!await deptService.CheckDeptNameUnique(dept))

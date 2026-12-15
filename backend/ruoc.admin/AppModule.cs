@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using FreeSql;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApplicationParts;
 using Microsoft.Extensions.FileProviders;
 using Quartz;
@@ -55,6 +56,19 @@ public static class AppModule
 				new sevencat.common.json.JsonConverterUtil.DateTimeNullConverter());
 		});
 
+		// 模型绑定/反序列化失败时统一返回 R 结构（前端按 code/msg 解析），而不是默认 ProblemDetails
+		services.Configure<ApiBehaviorOptions>(options =>
+		{
+			options.InvalidModelStateResponseFactory = context =>
+			{
+				var message = context.ModelState.Values
+					.SelectMany(x => x.Errors)
+					.Select(x => x.ErrorMessage)
+					.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "请求参数格式不正确";
+				return new BadRequestObjectResult(sevencat.common.entity.R.Fail(message));
+			};
+		});
+
 		services.AddHttpContextAccessor();
 
 		services.AddOpenApi();
@@ -81,7 +95,7 @@ public static class AppModule
 			ensureQuartzSchema: quartzAdo is not null,
 			configure: options =>
 			{
-				options.Title = "RuoYi 调度面板";
+				options.Title = "ruoc 调度面板";
 				// JobStore 落库：任务、触发器、日历都进业务库的 QRTZ_* 表，重启与多实例共享
 				options.ConfigureQuartz = quartz => UsePersistentJobStore(quartz, quartzAdo);
 			});

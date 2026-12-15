@@ -8,6 +8,7 @@ using ruoc.common.log.attr;
 using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -79,6 +80,12 @@ public class SysClientController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysClientBo client)
 	{
+		var error = BoValidation.ValidateClient(client);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await clientService.CheckClientKeyUnique(client))
 		{
 			return R.Fail($"新增客户端'{client.ClientKey}'失败，客户端key已存在");
@@ -98,6 +105,12 @@ public class SysClientController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysClientBo client)
 	{
+		var error = BoValidation.ValidateClient(client);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await clientService.CheckClientKeyUnique(client))
 		{
 			return R.Fail($"修改客户端'{client.ClientKey}'失败，客户端key已存在");

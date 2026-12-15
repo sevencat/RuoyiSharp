@@ -11,6 +11,7 @@ using ruoc.common.security.attr;
 using ruoc.sys.bo;
 using ruoc.sys.entity.db;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -83,6 +84,12 @@ public class SysPostController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysPostBo post)
 	{
+		var error = BoValidation.ValidatePost(post);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await postService.CheckPostNameUnique(post))
 		{
 			return R.Fail($"新增岗位'{post.PostName}'失败，岗位名称已存在");
@@ -107,6 +114,12 @@ public class SysPostController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysPostBo post)
 	{
+		var error = BoValidation.ValidatePost(post);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await postService.CheckPostNameUnique(post))
 		{
 			return R.Fail($"修改岗位'{post.PostName}'失败，岗位名称已存在");

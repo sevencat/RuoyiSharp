@@ -20,9 +20,19 @@ public class SysMessageService(
 	SseManager sseManager)
 {
 	/// <summary>
-	/// 全局广播用户标识（所有用户可见）
+	/// 全局广播接收人标识（所有用户可见）
+	/// </summary>
+	private const long GLOBAL_USER_ID = 0L;
+
+	/// <summary>
+	/// 旧字段 <c>send_user_ids</c> 的全局广播标记
 	/// </summary>
 	private const string GLOBAL_USER_IDS = "0";
+
+	/// <summary>
+	/// <c>sys_message.send_user_ids</c> 列长度上限
+	/// </summary>
+	private const int SEND_USER_IDS_MAX_LENGTH = 2000;
 
 	/// <summary>
 	/// 消息分类：系统消息
@@ -58,50 +68,48 @@ public class SysMessageService(
 	/// <returns>消息VO列表</returns>
 	public async Task<List<SysMessageVo>> SelectMessageList(string category, long userId)
 	{
-		// send_user_ids 是逗号分隔的用户ID串（值为 "0" 表示全局广播）。
-		// 这里不能用 MySQL 专有的 FIND_IN_SET：SQLite 和 PostgreSQL 都没有这个函数。
-		// 改成「两端补逗号的 LIKE」这一等价的纯字符串匹配，三种库语义一致，以后接别的库也不用再加分支：
-		//   send_user_ids = '123'        -> 只发给一个人
-		//   send_user_ids LIKE '123,%'   -> 排在首位
-		//   send_user_ids LIKE '%,123'   -> 排在末位
-		//   send_user_ids LIKE '%,123,%' -> 排在中间
-		// 代价同样用不上索引（与 FIND_IN_SET 相同），但查询已被「30 天内 + 最多 100 条」限死；
-		// 若消息量级上来，应改为「消息-接收人」关联表走 EXISTS。
-		// 参数名刻意不写成 @uid：FreeSql 做的是文本替换，@uid 会破坏 @uidEq 之类的长参数名。
-		var uid = userId.ToString();
-		var list = await fsql.Select<TSysMessage>()
-			.Where(m => m.Category == category)
+		// 通过 sys_message_receiver 关联表按 (user_id, message_id) 索引匹配：
+		// user_id = 0 表示全局广播，定向消息只写入目标接收人，不再对 send_user_ids 做 LIKE 全扫描。
+		var cutoff = DateTime.Now.AddDays(-BOX_DAYS);
+		var list = await fsql.Select<TSysMessage, TSysMessageReceiver>()
+			.InnerJoin(x => x.t1.MessageId == x.t2.MessageId)
+			.Where(x => x.t1.Category == category)
 			// 仅查询30天内消息
-			.Where(m => m.CreateTime >= DateTime.Now.AddDays(-BOX_DAYS))
-			// 全局消息，或当前用户出现在接收人串的首位 / 末位 / 中间
-			.Where("send_user_ids = @globalIds OR send_user_ids = @uidEq"
-			       + " OR send_user_ids LIKE @uidFirst OR send_user_ids LIKE @uidLast OR send_user_ids LIKE @uidMiddle",
-				new
-				{
-					globalIds = GLOBAL_USER_IDS,
-					uidEq = uid,
-					uidFirst = uid + ",%",
-					uidLast = "%," + uid,
-					uidMiddle = "%," + uid + ",%",
-				})
-			.OrderByDescending(m => m.CreateTime)
-			.OrderByDescending(m => m.MessageId)
+			.Where(x => x.t1.CreateTime >= cutoff)
+			// 全局消息，或当前用户是接收人
+			.Where(x => x.t2.UserId == GLOBAL_USER_ID || x.t2.UserId == userId)
+			.OrderByDescending(x => x.t1.CreateTime)
+			.OrderByDescending(x => x.t1.MessageId)
 			// 分页查询（只查第一页，最多100条）
 			.Page(1, BOX_LIMIT)
-			.ToListAsync();
+			.ToListAsync(x => x.t1);
 		return list.Select(BuildVo).ToList();
 	}
 
-	
 	/// <summary>
-	/// 存储全局广播消息到数据库（对应 Java 的 <c>storeAll</c>）
+	/// 查询消息盒子数据：系统消息、通知公告、工作流消息三类并行查询
+	/// </summary>
+	/// <param name="userId">用户ID</param>
+	/// <returns>消息盒子视图对象</returns>
+	public async Task<SysMessageBoxVo> SelectMessageBox(long userId)
+	{
+		var systemTask = SelectMessageList(CATEGORY_SYSTEM, userId);
+		var noticeTask = SelectMessageList(CATEGORY_NOTICE, userId);
+		var workflowTask = SelectMessageList(CATEGORY_WORKFLOW, userId);
+		await Task.WhenAll(systemTask, noticeTask, workflowTask);
+		return new SysMessageBoxVo
+		{
+			SystemList = await systemTask,
+			NoticeList = await noticeTask,
+			WorkflowList = await workflowTask
+		};
+	}
+
+	/// <summary>
+	/// 存储全局广播消息到数据库并推送给所有在线用户（对应 Java 的 <c>storeAll</c> / <c>publishAll</c>）
 	/// </summary>
 	/// <param name="payload">消息推送体</param>
 	/// <returns>回填消息ID后的消息推送体</returns>
-	/// <remarks>
-	/// Java 的 <c>publishAll</c> 为「<c>PushHelper.publishAll(storeAll(payload))</c>」，即先落库再推送在线用户；
-	/// C# 端暂无 SSE / WebSocket 推送设施（PushHelper），故只保留落库部分，前端经消息盒子接口读取。
-	/// </remarks>
 	public async Task<PushPayloadDTO> PublishAll(PushPayloadDTO payload)
 	{
 		if (payload == null || !SupportsMessageBox(payload))
@@ -109,17 +117,60 @@ public class SysMessageService(
 			return payload;
 		}
 
-		var message = BuildMessage(payload);
+		var targetUserIds = payload.TargetUserIds?
+			.Where(x => x > 0)
+			.Distinct()
+			.ToList() ?? [];
+		// TargetUserIds 显式传入空列表时按全局广播处理
+		if (payload.TargetUserIds is { Count: 0 })
+		{
+			targetUserIds.Clear();
+		}
+
+		var message = BuildMessage(payload, targetUserIds);
 		// 对应 Java 的 InjectionMetaObjectHandler 自动填充创建人/创建时间
 		// 消息盒子按创建时间（近30天）过滤，创建时间必须写入
 		message.CreateBy ??= await LoginHelper.GetLoginUid();
 		message.CreateTime ??= DateTime.Now;
 		message.MessageId = idgen.NextId();
 
-		await fsql.Insert(message).ExecuteAffrowsAsync();
+		var receivers = BuildReceivers(message.MessageId, targetUserIds);
+		await fsql.UseTransactionAsync(async orm =>
+		{
+			await orm.Insert(message).ExecuteAffrowsAsync();
+			for (var i = 0; i < receivers.Count; i += 300)
+			{
+				await orm.Insert(receivers.Skip(i).Take(300).ToList()).ExecuteAffrowsAsync();
+			}
+		});
+
 		payload.MessageId = message.MessageId;
-		await sseManager.BroadcastAsync(payload);
+		if (targetUserIds.Count == 0)
+		{
+			await sseManager.BroadcastAsync(payload);
+		}
+		else
+		{
+			await sseManager.SendToUsersAsync(targetUserIds, payload);
+		}
+
 		return payload;
+	}
+
+	/// <summary>
+	/// 存储定向消息到数据库并只推送给指定接收人
+	/// </summary>
+	/// <param name="payload">消息推送体</param>
+	/// <param name="userIds">接收人ID集合</param>
+	/// <returns>回填消息ID后的消息推送体</returns>
+	public Task<PushPayloadDTO> PublishToUsers(PushPayloadDTO payload, IEnumerable<long> userIds)
+	{
+		if (payload != null)
+		{
+			payload.TargetUserIds = userIds?.Where(x => x > 0).Distinct().ToList() ?? [];
+		}
+
+		return PublishAll(payload);
 	}
 
 	/// <summary>
@@ -223,8 +274,9 @@ public class SysMessageService(
 	/// 构建消息实体（对应 Java 的 <c>buildMessage</c>，用于数据库存储）
 	/// </summary>
 	/// <param name="payload">消息推送体</param>
+	/// <param name="targetUserIds">目标用户ID集合；为空表示全局广播</param>
 	/// <returns>系统消息实体</returns>
-	private static TSysMessage BuildMessage(PushPayloadDTO payload)
+	private static TSysMessage BuildMessage(PushPayloadDTO payload, List<long> targetUserIds)
 	{
 		return new TSysMessage
 		{
@@ -237,11 +289,58 @@ public class SysMessageService(
 			Content = ResolveContent(payload),
 			DataJson = payload.Data == null ? null : JsonSerializer.Serialize(payload.Data),
 			Path = payload.Path,
-			// 全局广播（对应 Java 的 CollUtil.isEmpty(userIds) ? GLOBAL_USER_IDS : ...）
-			SendUserIds = GLOBAL_USER_IDS,
+			// 兼容旧字段：全局广播为 "0"，定向消息保存逗号分隔的接收人（超长时截断，查询以关联表为准）
+			SendUserIds = BuildSendUserIds(targetUserIds),
 			// 业务主键：业务数据删除/修改时据此反向同步消息
 			RefId = payload.RefId
 		};
+	}
+
+	/// <summary>
+	/// 构造旧字段 <c>send_user_ids</c> 的兼容值
+	/// </summary>
+	private static string BuildSendUserIds(List<long> targetUserIds)
+	{
+		if (targetUserIds.Count == 0)
+		{
+			return GLOBAL_USER_IDS;
+		}
+
+		var joined = string.Join(",", targetUserIds);
+		if (joined.Length <= SEND_USER_IDS_MAX_LENGTH)
+		{
+			return joined;
+		}
+
+		// 超过列宽时按完整 ID 截断，避免把 ID 截成半个
+		var sb = new System.Text.StringBuilder();
+		foreach (var id in targetUserIds)
+		{
+			var part = (sb.Length == 0 ? string.Empty : ",") + id;
+			if (sb.Length + part.Length > SEND_USER_IDS_MAX_LENGTH)
+			{
+				break;
+			}
+
+			sb.Append(part);
+		}
+
+		return sb.ToString();
+	}
+
+	/// <summary>
+	/// 构造消息接收人关联行：全局广播写一条 user_id=0，定向消息按接收人逐行写入
+	/// </summary>
+	private static List<TSysMessageReceiver> BuildReceivers(long messageId, List<long> targetUserIds)
+	{
+		if (targetUserIds.Count == 0)
+		{
+			return [new TSysMessageReceiver { MessageId = messageId, UserId = GLOBAL_USER_ID }];
+		}
+
+		return targetUserIds
+			.Select(userId => new TSysMessageReceiver { MessageId = messageId, UserId = userId })
+			.ToList();
 	}
 
 	/// <summary>
@@ -261,9 +360,24 @@ public class SysMessageService(
 			return 0;
 		}
 
-		return await fsql.Delete<TSysMessage>()
+		var messageIds = await fsql.Select<TSysMessage>()
 			.Where(m => m.Category == category && m.RefId != null && refIds.Contains(m.RefId.Value))
-			.ExecuteAffrowsAsync();
+			.ToListAsync(m => m.MessageId);
+		if (messageIds.Count == 0)
+		{
+			return 0;
+		}
+
+		// 消息主体与接收人关联同事务删除，避免留下孤儿关联行
+		return fsql.UseTransaction(() =>
+		{
+			fsql.Delete<TSysMessageReceiver>()
+				.Where(r => messageIds.Contains(r.MessageId))
+				.ExecuteAffrows();
+			return fsql.Delete<TSysMessage>()
+				.Where(m => messageIds.Contains(m.MessageId))
+				.ExecuteAffrows();
+		});
 	}
 
 	/// <summary>

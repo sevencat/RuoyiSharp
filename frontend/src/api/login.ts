@@ -29,39 +29,11 @@ export function login(data: LoginData): AxiosPromise<LoginResult> {
 	});
 }
 
-// 注册方法
-export function register(data: any) {
-	const params = {
-		...data,
-		clientId: clientId,
-		grantType: 'password'
-	};
-	return request({
-		url: '/auth/register',
-		headers: {
-			isToken: false,
-			isEncrypt: true,
-			repeatSubmit: false
-		},
-		method: 'post',
-		data: params
-	});
-}
-
 /**
  * 注销
  */
 export function logout() {
 	closePush();
-	if (
-		import.meta.env.VITE_APP_MESSAGE_ENABLED === 'true' &&
-		import.meta.env.VITE_APP_MESSAGE_TRANSPORT.toLowerCase() === 'sse'
-	) {
-		request({
-			url: import.meta.env.VITE_APP_MESSAGE_PATH + '/close',
-			method: 'get'
-		});
-	}
 	return request({
 		url: '/auth/logout',
 		method: 'post'
@@ -79,22 +51,6 @@ export function getCodeImg(): AxiosPromise<VerifyCodeResult> {
 		},
 		method: 'get',
 		timeout: 20000
-	});
-}
-
-/**
- * 第三方登录
- */
-export function callback(data: LoginData): AxiosPromise<any> {
-	const LoginData = {
-		...data,
-		clientId: clientId,
-		grantType: 'social'
-	};
-	return request({
-		url: '/auth/social/callback',
-		method: 'post',
-		data: LoginData
 	});
 }
 

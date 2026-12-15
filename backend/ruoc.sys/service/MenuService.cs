@@ -22,7 +22,8 @@ namespace ruoc.sys.service;
 /// <c>selectMenuListByUserId</c> 等权限查询入口属于其他模块调用方，本项目暂无调用方，未实现。
 /// </remarks>
 [Component]
-public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginService)
+public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginService,
+	SysUserOnlineService onlineService)
 {
 	/// <summary>
 	/// 构建前端路由
@@ -412,10 +413,17 @@ public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginServic
 		var menu = bo.MapTo<TSysMenu>(mapper);
 		menu.UpdateBy ??= await loginService.GetLoginuid();
 		// SetSourceIgnore 对应 MyBatis-Plus updateById 的「null 不更新」语义
-		return await fsql.Update<TSysMenu>()
+		var rows = await fsql.Update<TSysMenu>()
 			.SetSourceIgnore(menu)
 			.Where(x => x.MenuId == menu.MenuId)
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 菜单权限标识 / 状态变化可能影响任意角色的权限，踢出全部在线会话
+			await onlineService.KickAllAsync();
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -425,9 +433,16 @@ public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginServic
 	/// <returns>影响行数</returns>
 	public async Task<int> DeleteMenuById(long menuId)
 	{
-		return await fsql.Delete<TSysMenu>()
+		var rows = await fsql.Delete<TSysMenu>()
 			.Where(x => x.MenuId == menuId)
 			.ExecuteAffrowsAsync();
+		if (rows > 0)
+		{
+			// 菜单删除会影响持有相关权限的角色，踢出全部在线会话
+			await onlineService.KickAllAsync();
+		}
+
+		return rows;
 	}
 
 	/// <summary>
@@ -435,15 +450,15 @@ public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginServic
 	/// </summary>
 	/// <param name="menuIds">菜单ID集合</param>
 	/// <returns>影响行数</returns>
-	public Task<int> DeleteMenuById(List<long> menuIds)
+	public async Task<int> DeleteMenuById(List<long> menuIds)
 	{
 		if (menuIds is not { Count: > 0 })
 		{
-			return Task.FromResult(0);
+			return 0;
 		}
 
 		// 菜单与「角色-菜单」关联必须同事务删除，避免删一半留下孤儿关联
-		return Task.FromResult(fsql.UseTransaction(() =>
+		var rows = fsql.UseTransaction(() =>
 		{
 			fsql.Delete<TSysRoleMenu>()
 				.Where(x => menuIds.Contains(x.MenuId))
@@ -451,7 +466,14 @@ public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginServic
 			return fsql.Delete<TSysMenu>()
 				.Where(x => menuIds.Contains(x.MenuId))
 				.ExecuteAffrows();
-		}));
+		});
+		if (rows > 0)
+		{
+			// 菜单删除会影响持有相关权限的角色，踢出全部在线会话
+			await onlineService.KickAllAsync();
+		}
+
+		return rows;
 	}
 
 	/// <summary>

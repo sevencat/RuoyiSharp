@@ -27,13 +27,8 @@ public static class FSqlExt
 	public static PageResult<TReturn> ToPage<T, TReturn>(this ISelect<T> source, PageQuery2 parm,
 		Expression<Func<T, TReturn>> select)
 	{
-		var pageNum = parm.PageNum ?? PageQuery2.DEFAULT_PAGE_NUM;
-		var pageSize = parm.PageSize ?? PageQuery2.DEFAULT_PAGE_SIZE;
-
-		if (parm.IsAsc.IsNotNullOrEmpty())
-		{
-			source.OrderByPropertyName(parm.OrderByColumn, !parm.IsAsc.Contains("desc"));
-		}
+		var (pageNum, pageSize) = NormalizePage(parm);
+		ApplyOrder(source, parm);
 
 		var page = new PageResult<TReturn>
 		{
@@ -58,13 +53,8 @@ public static class FSqlExt
 	/// <returns>分页结果</returns>
 	public static async Task<PageResult<T>> ToPage<T>(this ISelect<T> source, PageQuery2 parm)
 	{
-		var pageNum = parm.PageNum ?? PageQuery2.DEFAULT_PAGE_NUM;
-		var pageSize = parm.PageSize ?? PageQuery2.DEFAULT_PAGE_SIZE;
-
-		if (parm.IsAsc.IsNotNullOrEmpty())
-		{
-			source.OrderByPropertyName(parm.OrderByColumn, !parm.IsAsc.Contains("desc"));
-		}
+		var (pageNum, pageSize) = NormalizePage(parm);
+		ApplyOrder(source, parm);
 
 		var page = new PageResult<T>
 		{
@@ -77,6 +67,40 @@ public static class FSqlExt
 			.ToListAsync();
 		page.Total = (int)total;
 		return page;
+	}
+
+	/// <summary>
+	/// 归一化分页参数：页码至少为 1，每页条数限制在 [1, MAX_PAGE_SIZE] 内
+	/// </summary>
+	private static (int PageNum, int PageSize) NormalizePage(PageQuery2 parm)
+	{
+		var pageNum = parm?.PageNum is > 0 ? parm.PageNum.Value : PageQuery2.DEFAULT_PAGE_NUM;
+		var pageSize = parm?.PageSize is > 0 ? parm.PageSize.Value : PageQuery2.DEFAULT_PAGE_SIZE;
+		if (pageSize > PageQuery2.MAX_PAGE_SIZE)
+		{
+			pageSize = PageQuery2.MAX_PAGE_SIZE;
+		}
+
+		return (pageNum, pageSize);
+	}
+
+	/// <summary>
+	/// 按请求指定的排序列/方向追加排序；列名必须是实体上的公开属性，非法值忽略，避免拼 SQL 字段引发异常
+	/// </summary>
+	private static void ApplyOrder<T>(ISelect<T> source, PageQuery2 parm)
+	{
+		if (parm == null || parm.IsAsc.IsNullOrEmpty() || parm.OrderByColumn.IsNullOrWhiteSpace())
+		{
+			return;
+		}
+
+		var property = typeof(T).GetProperty(parm.OrderByColumn, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+		if (property == null)
+		{
+			return;
+		}
+
+		source.OrderByPropertyName(property.Name, !parm.IsAsc.Contains("desc", StringComparison.OrdinalIgnoreCase));
 	}
 
 	/// <summary>
@@ -279,7 +303,9 @@ public static class FSqlExt
 
 	#region 异步事务
 
-	//这个会自动rollback
+	/// <summary>
+	/// 在异步事务中执行写操作并返回结果；委托抛异常或未提交时释放工作单元会回滚
+	/// </summary>
 	public static async Task<TResult> UseTransactionAsync<TResult>(this IFreeSql fsql,
 		Func<IFreeSql, Task<TResult>> action)
 	{
@@ -292,13 +318,17 @@ public static class FSqlExt
 		}
 	}
 
-	public static async Task UseTransactionAsync<TResult>(this IFreeSql fsql,
+	/// <summary>
+	/// 在异步事务中执行写操作；委托正常结束后提交
+	/// </summary>
+	public static async Task UseTransactionAsync(this IFreeSql fsql,
 		Func<IFreeSql, Task> action)
 	{
 		using (var uow = fsql.CreateUnitOfWork())
 		{
 			var orm = uow.Orm;
 			await action(orm);
+			uow.Commit();
 		}
 	}
 

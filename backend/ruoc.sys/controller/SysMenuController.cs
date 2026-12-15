@@ -8,6 +8,7 @@ using ruoc.common.security.attr;
 using ruoc.common.util;
 using ruoc.sys.bo;
 using ruoc.sys.service;
+using ruoc.sys.validation;
 using ruoc.sys.vo;
 
 namespace ruoc.sys.controller;
@@ -30,7 +31,11 @@ public class SysMenuController(
 	public async Task<R<List<RouterVo>>> GetRouters()
 	{
 		var lu = await loginService.GetLoginUser();
-		var uid = lu.UserId.Value;
+		if (lu?.UserId is not long uid)
+		{
+			return R.Fail("用户未登录");
+		}
+
 		var menus = await menuService.GetMenusByUid(uid);
 		return menuService.BuildMenus(menus).ToR();
 	}
@@ -45,7 +50,12 @@ public class SysMenuController(
 	[HttpGet("list")]
 	public async Task<R<List<SysMenuVo>>> List([FromQuery] SysMenuBo menu)
 	{
-		var uid = (await loginService.GetLoginUser()).UserId.Value;
+		var loginUser = await loginService.GetLoginUser();
+		if (loginUser?.UserId is not long uid)
+		{
+			return R.Fail("用户未登录");
+		}
+
 		return (await menuService.SelectMenuList(menu, uid)).ToR();
 	}
 
@@ -71,7 +81,12 @@ public class SysMenuController(
 	[HttpGet("treeselect")]
 	public async Task<R<List<MenuTreeSelectNode>>> Treeselect([FromQuery] SysMenuBo menu)
 	{
-		var uid = (await loginService.GetLoginUser()).UserId.Value;
+		var loginUser = await loginService.GetLoginUser();
+		if (loginUser?.UserId is not long uid)
+		{
+			return R.Fail("用户未登录");
+		}
+
 		var menus = await menuService.SelectMenuList(menu, uid);
 		return menuService.BuildMenuTreeSelect(menus).ToR();
 	}
@@ -85,7 +100,12 @@ public class SysMenuController(
 	[HttpGet("roleMenuTreeselect/{roleId:long}")]
 	public async Task<R<MenuTreeSelectVo>> RoleMenuTreeselect([FromRoute] long roleId)
 	{
-		var uid = (await loginService.GetLoginUser()).UserId.Value;
+		var loginUser = await loginService.GetLoginUser();
+		if (loginUser?.UserId is not long uid)
+		{
+			return R.Fail("用户未登录");
+		}
+
 		var menus = await menuService.SelectMenuList(new SysMenuBo(), uid);
 		var selectVo = new MenuTreeSelectVo
 		{
@@ -107,6 +127,12 @@ public class SysMenuController(
 	[HttpPost]
 	public async Task<R> Add([FromBody] SysMenuBo menu)
 	{
+		var error = BoValidation.ValidateMenu(menu);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await menuService.CheckMenuNameUnique(menu))
 		{
 			return R.Fail($"新增菜单'{menu.MenuName}'失败，菜单名称已存在");
@@ -137,6 +163,12 @@ public class SysMenuController(
 	[HttpPut]
 	public async Task<R> Edit([FromBody] SysMenuBo menu)
 	{
+		var error = BoValidation.ValidateMenu(menu);
+		if (error != null)
+		{
+			return R.Fail(error);
+		}
+
 		if (!await menuService.CheckMenuNameUnique(menu))
 		{
 			return R.Fail($"修改菜单'{menu.MenuName}'失败，菜单名称已存在");

@@ -207,9 +207,10 @@ public static class DataPermissionFilter
 			return null;
 		}
 
+		// 非超管但没有角色：没有任何可放行的数据范围，按 fail-closed 返回恒假
 		if (user.Roles is not { Count: > 0 })
 		{
-			return null;
+			return False();
 		}
 
 		Expression result = null;
@@ -242,7 +243,8 @@ public static class DataPermissionFilter
 			result = result == null ? condition : Expression.OrElse(result, condition);
 		}
 
-		return result;
+		// 没有任何角色能构建出有效条件：同样 fail-closed，不能退化成 1 = 1
+		return result ?? False();
 	}
 
 	/// <summary>

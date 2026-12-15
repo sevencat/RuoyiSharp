@@ -25,7 +25,7 @@ public class DbMysqlConfig
 		{
 			AllowZeroDateTime = true,
 			OldGuids = true,
-			CharacterSet = "utf8",
+			CharacterSet = "utf8mb4",
 			Pooling = true,
 			IgnoreCommandTransaction = true,
 		};

@@ -8,7 +8,7 @@ public class LoginVo
 	public string AccessToken { get; set; }
 	
 	[JsonPropertyName("expire_in")]
-	public long expireqIn { get; set; }
+	public long ExpireIn { get; set; }
 	
 	[JsonPropertyName("client_id")]
 	public string ClientId { get; set; }

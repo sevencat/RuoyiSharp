@@ -88,6 +88,11 @@ public static class SystemConstants
 		"password",
 		"oldPassword",
 		"newPassword",
-		"confirmPassword"
+		"confirmPassword",
+		"clientSecret",
+		"token",
+		"accessToken",
+		"authorization",
+		"secret"
 	];
 }

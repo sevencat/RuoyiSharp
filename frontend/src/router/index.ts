@@ -4,14 +4,13 @@ import Layout from '@/layout/index.vue';
 /**
  * 路由说明
  *
- * ⚠️ 路由模式使用 hash（createWebHashHistory）：
- *    后端 sevencat.ruoyi.admin 只托管 exe 旁 www 目录的静态文件，
- *    AppModule.cs 里的 SPA 回退（MapFallbackToFile）是注释状态，
- *    history 模式下刷新 /system/user 会 404。hash 模式零后端改动即可深链刷新。
+ * ⚠️ 路由模式当前使用 hash（createWebHashHistory）：
+ *    后端 ruoc.admin 托管 exe 旁 www 目录的静态文件，并已在
+ *    AppModule.cs 中启用 SPA 回退（MapFallbackToFile）。
+ *    hash 模式（/#/system/user）不依赖服务端重写，部署到任意静态站点均可直接刷新。
  *
  *    如需切到 history：把 createWebHashHistory 换成 createWebHistory，
- *    并放开 sevencat.ruoyi.admin/AppModule.cs 中的
- *    app.MapFallbackToFile("{*path:nonfile}", "index.html", wwwOptions);
+ *    后端 SPA 回退已就绪，无需额外改动。
  *
  * 页面目录约定：
  *    后端菜单表返回的 component 是 "system/user/index" 这样的字符串，
