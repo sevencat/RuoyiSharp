@@ -158,18 +158,24 @@ public class SysMessageService(
 	}
 
 	/// <summary>
-	/// 存储定向消息到数据库并只推送给指定接收人
+	/// 存储定向消息到数据库并只推送给指定接收人；接收人为空时不做任何处理（避免退化为全局广播）
 	/// </summary>
 	/// <param name="payload">消息推送体</param>
 	/// <param name="userIds">接收人ID集合</param>
 	/// <returns>回填消息ID后的消息推送体</returns>
 	public Task<PushPayloadDTO> PublishToUsers(PushPayloadDTO payload, IEnumerable<long> userIds)
 	{
-		if (payload != null)
+		var targetUserIds = userIds?
+			.Where(x => x > 0)
+			.Distinct()
+			.ToList() ?? [];
+		if (payload == null || targetUserIds.Count == 0)
 		{
-			payload.TargetUserIds = userIds?.Where(x => x > 0).Distinct().ToList() ?? [];
+			// 空接收人不能落入 PublishAll 的全局广播分支
+			return Task.FromResult(payload);
 		}
 
+		payload.TargetUserIds = targetUserIds;
 		return PublishAll(payload);
 	}
 

@@ -45,9 +45,9 @@ public class LoginService(
 	private static readonly TimeSpan PasswordErrorExpire = TimeSpan.FromMinutes(10);
 
 	/// <summary>
-	/// SSE 连接票据有效期
+	/// SSE 连接票据有效期：与登录 token 一致，保证 EventSource 断线自动重连复用同一票据不会 401
 	/// </summary>
-	private static readonly TimeSpan SseTicketExpire = TimeSpan.FromMinutes(5);
+	private static readonly TimeSpan SseTicketExpire = TokenExpire;
 
 	/// <summary>
 	/// 用户状态缓存有效期（秒）

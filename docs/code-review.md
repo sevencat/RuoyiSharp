@@ -40,9 +40,8 @@
 ### 其它高优先级
 
 - [x] **6. 异常信息直接回显给前端**：`GlobalExceptionMiddleware` 未处理异常已改为返回通用提示「系统异常，请稍后重试」，异常详情只记服务端日志。
-- [ ] **7. 生产凭据与配置泄露风险（部分处理）**
-  - 已完成：密码错误计数增加 10 分钟 TTL；按需求数据库初始化时打印超级管理员账号与初始密码，方便首次部署；SSE 改为短期票据认证（前端先 `POST /api/resource/message/ticket` 获取 5 分钟票据，SSE 连接用 `?ticket=`，登录 token 不再出现在 URL/访问日志中）；密码错误计数改为 Redis `INCR` + `EXPIRE` 原子累加，并统一直接走 Redis 读写。
-  - 待处理：种子客户端密钥仍为 `pc123/app123`；`appsettings.json` 默认关闭验证码（用户确认默认关闭没问题）。
+- [x] **7. 生产凭据与配置泄露风险**
+  - 已完成：密码错误计数增加 10 分钟 TTL；按需求数据库初始化时打印超级管理员账号与初始密码，方便首次部署；SSE 改为短期票据认证（前端先 `POST /api/resource/message/ticket` 获取票据，SSE 连接用 `?ticket=`，登录 token 不再出现在 URL/访问日志中）；密码错误计数改为 Redis `INCR` + `EXPIRE` 原子累加，并统一直接走 Redis 读写；种子客户端密钥改为强口令（`pc` → `Pc#2026!aB9xQm2s`，`app` → `App#2026!zR7kTn4w`），并同步更新 `ClientId` 为新的 md5 值与前端 `.env` 中的 `VITE_APP_CLIENT_ID`；`appsettings.json` 默认关闭验证码（用户确认没问题）。
 - [x] **8. 登录态校验覆盖面**
   - 已完成：管理端写操作主动失效 token/SSE；登录/登录日志的设备类型从 `sys_client.device_type` 解析；`LoginService.GetLoginUser` / `GetLoginUserByToken` 每次读取缓存后校验账号当前 `Status`/`DelFlag`（Redis `global:user_status:{userId}` 缓存 60 秒，管理端修改/删除用户时清理该缓存，失效则立即移除 token 与在线索引）；在线会话改为 Redis Set `global:online_tokens` 独立索引（登录加入、登出/踢出/过期移除），不再扫描 Redis key。
 - [x] **9. `SysUserController.getInfo` 未忽略数据权限**：已改为与 `SysProfileController` 一致，使用 `DataPermissionHelper.IgnoreAsync`。
@@ -70,7 +69,7 @@
   - [x] `LongToStringConverter` 范围收紧：仅超出 JavaScript 安全整数（±2^53-1）的雪花 ID 输出为字符串，其他 long（计数、排序、时间戳、超时秒数等）保持数字类型；补充了单元测试。
   - [x] 定向消息与消息盒子性能：新增 `sys_message_receiver` 关联表（`TSysMessageReceiver`，索引 `(UserId, MessageId)`），`PushPayloadDTO.TargetUserIds` + `PublishToUsers` 支持定向消息，推送按目标用户发送；消息盒子查询改为 JOIN 关联表（不再 LIKE 扫描 `send_user_ids`），三类消息并行查询；`DeleteByRefIds` 同事务清理关联行；已有库启动时自动建表并从旧 `send_user_ids` 回填接收人数据；`sys_message.send_user_ids` 保留兼容写入。
   - [x] 过时注释已更新：`SysNoticeController` / `SysMessageService` 的 SSE 说明、`MenuService` 等数据权限说明、`SysLoginInfoService` 设备类型说明，以及角色控制器中“无事件总线”的旧注释。
-  - [ ] `SysDbInitializer` 已有库仅自动同步 `sys_message` / `sys_message_receiver` 结构，其它表结构变更需手工处理；`DiscoverEntityTypes` 会把 demo 的 `TTestDemo/TTestTree` 一并建表。
+  - [x] `SysDbInitializer` 已有库始终自动同步 `sys_message` / `sys_message_receiver` 结构（不再要求 `sys_message` 已存在）；`DiscoverEntityTypes` 排除 `ruoc.demo.*`，demo 的 `TTestDemo/TTestTree` 不再进入生产建表；其它表结构变更仍需手工处理。
   - [x] 编译警告：`SseManager.cs` nullable 注解、未使用注入 `postService`/`sysPermissionService`、未使用 `ex` 已清理，当前后端构建 0 警告 0 错误。
 
 ## 三、前端与工程卫生
@@ -86,3 +85,28 @@
   - 待补充：登录/权限/用户 CRUD 的集成测试。
 - [ ] **7. `launchSettings.json` 的 `applicationUrl` 带了 `/scalar` 路径**：按用户要求该文件不动。
 - [x] **8. 命名空间与目录不一致**：`backend/ruoc.common/ioc/IocFactory.cs` 已移动到 `backend/ruoc.common/IocFactory.cs`，与命名空间 `ruoc.common` 对应。
+
+## 四、复查发现的新问题
+
+- [x] **1. SSE 票据 5 分钟过期，EventSource 自动重连会失效**
+  - 已处理：票据有效期 `SseTicketExpire` 与登录 token 一致（1 天），断线自动重连复用同一票据不再 401；票据解析仍会校验登录态是否仍有效。
+
+- [x] **2. `SysDbInitializer` 对“有用户数据但没有 message 表”的旧库不会建消息表**
+  - 已处理：`EnsureSchemaForExistingDb` 去掉 `ExistsTable("sys_message")` 提前返回，始终幂等同步 `sys_message` 与 `sys_message_receiver` 并回填接收人。
+
+- [x] **3. 在线会话索引升级过渡期**
+  - 不处理（用户确认）：没有老系统，无需考虑升级过渡期。
+
+- [x] **4. `PublishToUsers` 传空列表会退化为全局广播**
+  - 已处理：`PublishToUsers` 对空接收人直接返回原 payload，不落库、不推送，避免落入全局广播分支。
+
+- [x] **5. `BoValidation` 严格校验对历史脏数据的兼容**
+  - 已确认：不做历史脏数据兼容，保持当前的严格校验（昵称必填、手机号/邮箱格式、排序值必填等）。
+
+- [x] **6. `LongToStringConverter` 行为变化兼容性检查**
+  - 已检查前端：受影响的 long 字段（`loginTime`、`timestamp`、`activeTimeout`、`timeout`、`expireIn` 等）前端类型均为 `number` 或 `number | string`，`parseTime` 支持数字与字符串，`NoticeBox`/`store/notice` 也按值使用，无 `=== '...'` 之类的字符串假设；雪花 ID 仍为字符串。无需调整。
+
+- [x] **7. 登录/权限/用户 CRUD 集成测试**
+  - 已新增 `backend/ruoc.tests/BackendIntegrationFixture.cs` 与 `BackendIntegrationTests.cs`：使用临时 SQLite 真实建表 + 种子数据与本地 Redis（`global:user_token:*`、在线会话索引、密码重试计数），覆盖管理员登录与超级权限、错误密码原子计数与清零、连续失败锁定与解锁、停用后 token 失效与登录拦截、角色菜单决定权限/角色校验、取消角色后旧会话失效、用户增删改查（含逻辑删除、用户名复用、重置密码旧 token 失效）。Redis 不可用时通过 `RedisFactAttribute` 自动跳过（便于 CI）。当前 55 个测试全部通过。
+
+- [ ] **8. 其它既有待办**：`frontendold/` 保留、`launchSettings.json` 不动（按用户要求）。

@@ -415,15 +415,19 @@ internal static class SysSeedData
 		}),
 	];
 
-	/// <summary>客户端（对应脚本 sys_client 的 2 行）</summary>
+	/// <summary>
+	/// 客户端（对应脚本 sys_client 的 2 行）。
+	/// 密钥使用非弱口令；ClientId 仍为 md5(ClientKey + ClientSecret)，
+	/// 修改密钥时必须同步更新前端 .env 中的 VITE_APP_CLIENT_ID。
+	/// </summary>
 	public static List<TSysClient> Clients() =>
 	[
 		Audit(new TSysClient
 		{
 			Id = 1762000000000000001,
-			ClientId = "e5cd7e4891bf95d1d19206ce24a7b32e",
+			ClientId = "e522b6605e2f4c67c99e4911aba9dd5c",
 			ClientKey = "pc",
-			ClientSecret = "pc123",
+			ClientSecret = "Pc#2026!aB9xQm2s",
 			GrantType = "password,social",
 			DeviceType = "pc",
 			ActiveTimeout = 1800,
@@ -433,9 +437,9 @@ internal static class SysSeedData
 		Audit(new TSysClient
 		{
 			Id = 1762000000000000002,
-			ClientId = "428a8310cd442757ae699df5d894f051",
+			ClientId = "ef0121927276756ca5008f81c0843544",
 			ClientKey = "app",
-			ClientSecret = "app123",
+			ClientSecret = "App#2026!zR7kTn4w",
 			GrantType = "password,sms,social",
 			DeviceType = "android",
 			AccessPath = "/app/**",

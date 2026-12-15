@@ -135,13 +135,8 @@ public static class SysDbInitializer
 	{
 		try
 		{
-			if (!fsql.DbFirst.ExistsTable("sys_message"))
-			{
-				return;
-			}
-
+			// 无论旧库是否已有 sys_message，都补建/同步消息表与接收人关联表（SyncStructure 幂等）
 			fsql.CodeFirst.SyncStructure<TSysMessage>();
-			// 消息接收人关联表：新增表与旧数据回填
 			fsql.CodeFirst.SyncStructure<TSysMessageReceiver>();
 			BackfillMessageReceivers(fsql);
 			Log.Info("sys_message / sys_message_receiver 表结构同步完成（补齐 ref_id 等新增列并回填接收人）");
@@ -226,7 +221,8 @@ public static class SysDbInitializer
 
 	/// <summary>
 	/// 扫描本解决方案中带 <c>[Table]</c> 特性的实体（命名空间限定在 <c>ruoc.*</c>，
-	/// 避免把第三方库里可能存在的映射类型一起同步）。
+	/// 但排除 <c>ruoc.demo.*</c> 示例模块：demo 的 TTestDemo / TTestTree 不应进入生产库表结构）。
+	/// 避免把第三方库里可能存在的映射类型一起同步。
 	/// </summary>
 	/// <returns>实体类型数组</returns>
 	private static Type[] DiscoverEntityTypes()
@@ -236,6 +232,8 @@ public static class SysDbInitializer
 			.SelectMany(GetLoadableTypes)
 			.Where(t => t.IsClass && !t.IsAbstract && !t.IsGenericTypeDefinition)
 			.Where(t => t.Namespace?.StartsWith("ruoc", StringComparison.Ordinal) == true)
+			// 排除示例模块（ruoc.demo.*）的实体表
+			.Where(t => t.Namespace?.StartsWith("ruoc.demo", StringComparison.Ordinal) != true)
 			.Where(t => t.GetCustomAttribute<TableAttribute>(inherit: false) != null)
 			.Distinct()
 			.ToArray();

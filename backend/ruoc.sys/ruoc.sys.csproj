@@ -30,4 +30,8 @@
       <Folder Include="util\uaparser\" />
     </ItemGroup>
 
+    <ItemGroup>
+        <InternalsVisibleTo Include="ruoc.tests" />
+    </ItemGroup>
+
 </Project>
