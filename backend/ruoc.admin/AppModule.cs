@@ -155,6 +155,12 @@ public static class AppModule
 	private static (string Provider, string ConnectionString)? ResolveQuartzAdo(IConfiguration config)
 	{
 		var dbType = config.GetValue<string>("db:type");
+		// db:type=pgsql 与 DataType.PostgreSQL 的名称不同，这里做别名归一
+		if (string.Equals(dbType, "pgsql", StringComparison.OrdinalIgnoreCase))
+		{
+			dbType = nameof(DataType.PostgreSQL);
+		}
+
 		if (!Enum.TryParse<DataType>(dbType, ignoreCase: true, out var dataType)
 			|| !QuartzAdoProviders.TryGetValue(dataType, out var provider))
 		{
@@ -183,9 +189,16 @@ public static class AppModule
 	/// <param name="config">宿主配置。</param>
 	private static string BuildQuartzConnectionString(DataType dataType, IConfiguration config)
 	{
+		if (dataType == DataType.PostgreSQL)
+		{
+			// 复用 DbPgsqlConfig 的解析：db:url 可能是 postgresql:// URI 形式，
+			// Quartz 需要 Npgsql 关键字连接串，且两侧必须连同一个库
+			return DbPgsqlConfig.CreatePgsqlConnectionString(config);
+		}
+
 		if (dataType != DataType.Sqlite)
 		{
-			// mysql / postgresql / sqlserver / oracle 都用 db:url 这条连接串
+			// mysql / sqlserver / oracle 都用 db:url 这条连接串
 			return config.GetValue<string>("db:url");
 		}
 

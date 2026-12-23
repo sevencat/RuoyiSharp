@@ -1,8 +1,8 @@
-using FreeRedis;
 using SharpBoot.Attributes;
 using MapsterMapper;
 using Microsoft.AspNetCore.Http;
 using sevencat.common;
+using ruoc.common.cache;
 using ruoc.common.captcha.config;
 using ruoc.common.constant;
 using ruoc.common.entity;
@@ -28,7 +28,7 @@ public class LoginService(
 	CaptchaProperties captchaProperties,
 	PasswordProperties passwordProperties,
 	IFusionCache cache,
-	RedisClient redisClient,
+	ICacheClient cacheClient,
 	SysClientService sysClientService,
 	SysLoginInfoService loginInfoService) : ILoginService
 {
@@ -116,8 +116,8 @@ public class LoginService(
 			var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
 			await cache.SetAsync(cachekey, loginUser, x => x.SetDuration(TokenExpire));
 			// 记录到在线会话集合，并把用户状态缓存为正常
-			await redisClient.SAddAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
-			await redisClient.SetAsync(GlobalConstants.USER_STATUS_KEY + dbuser.UserId, "1", UserStatusCacheSeconds);
+			await cacheClient.SAddAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
+			await cacheClient.SetAsync(GlobalConstants.USER_STATUS_KEY + dbuser.UserId, "1", UserStatusCacheSeconds);
 
 			// 对应 Java 的 AsyncFactory.recordLogininfor(LOGIN_SUCCESS) 与 UserLoginSuccessListener 写回最近登录信息
 			await loginInfoService.RecordLoginInfo(username, loginBody.clientId, SystemConstants.NORMAL,
@@ -158,7 +158,7 @@ public class LoginService(
 	private async Task<int> GetPasswordErrorCount(string userName)
 	{
 		// 直接用 Redis 读写，保证与原子 INCR 使用同一份数据
-		var raw = await redisClient.GetAsync(BuildPasswordErrorKey(userName));
+		var raw = await cacheClient.GetAsync(BuildPasswordErrorKey(userName));
 		return int.TryParse(raw, out var count) && count > 0 ? count : 0;
 	}
 
@@ -170,9 +170,9 @@ public class LoginService(
 	private async Task<int> IncrementPasswordErrorCount(string userName)
 	{
 		var key = BuildPasswordErrorKey(userName);
-		var count = await redisClient.IncrAsync(key);
+		var count = await cacheClient.IncrAsync(key);
 		// 每次失败刷新过期时间，避免长期无动作的账号永远保留计数
-		await redisClient.ExpireAsync(key, PasswordErrorExpire);
+		await cacheClient.ExpireAsync(key, PasswordErrorExpire);
 		return (int)count;
 	}
 
@@ -187,7 +187,7 @@ public class LoginService(
 			return;
 		}
 
-		await redisClient.DelAsync(BuildPasswordErrorKey(userName));
+		await cacheClient.DelAsync(BuildPasswordErrorKey(userName));
 	}
 
 	/// <summary>
@@ -335,7 +335,7 @@ public class LoginService(
 		}
 
 		var statusKey = GlobalConstants.USER_STATUS_KEY + userId;
-		var cached = await redisClient.GetAsync(statusKey);
+		var cached = await cacheClient.GetAsync(statusKey);
 		bool active;
 		if (cached == "1")
 		{
@@ -352,14 +352,14 @@ public class LoginService(
 				.Where(x => x.UserId == userId)
 				.FirstAsync(x => x.Status);
 			active = status != null && status != SystemConstants.DISABLE;
-			await redisClient.SetAsync(statusKey, active ? "1" : "0", UserStatusCacheSeconds);
+			await cacheClient.SetAsync(statusKey, active ? "1" : "0", UserStatusCacheSeconds);
 		}
 
 		if (!active && loginUser.Token.IsNotNullOrWhiteSpace())
 		{
 			// 账号已停用/删除：清理缓存中的 token 与在线会话索引
 			await cache.RemoveAsync(GlobalConstants.USER_TOKEN_KEY + loginUser.Token);
-			await redisClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, loginUser.Token);
+			await cacheClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, loginUser.Token);
 		}
 
 		return active;
@@ -550,7 +550,7 @@ public class LoginService(
 			var token = lu.Token;
 			var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
 			await cache.RemoveAsync(cachekey);
-			await redisClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
+			await cacheClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
 		}
 		catch (Exception)
 		{

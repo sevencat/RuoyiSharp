@@ -1,11 +1,22 @@
 <template>
 	<div class="cache-page">
+		<!-- 内存降级提醒：Redis 未配置或不可用时醒目提示 -->
+		<q-banner v-if="isMemoryMode" rounded class="bg-warning text-grey-10">
+			<template #avatar>
+				<q-icon name="warning" color="grey-10" />
+			</template>
+			<div class="text-weight-medium">当前未启用 Redis，缓存运行在内存模式</div>
+			<div class="text-caption">
+				进程内缓存重启后数据丢失、多实例之间不共享。请在后端 .env 中配置 cache:redisurl 并重启服务以启用 Redis。
+			</div>
+		</q-banner>
+
 		<!-- 缓存概览 -->
 		<q-card flat bordered class="cache-card">
 			<div class="cache-card__head">
 				<div>
 					<div class="cache-card__title">缓存概览</div>
-					<div class="cache-card__desc">Redis 运行状态、资源消耗与实时统计</div>
+					<div class="cache-card__desc">缓存后端状态、资源消耗与实时统计</div>
 				</div>
 				<q-btn flat dense round icon="refresh" :loading="loading" @click="getList">
 					<q-tooltip>刷新</q-tooltip>
@@ -53,6 +64,9 @@ const commandstats = ref<HTMLElement>();
 const usedmemory = ref<HTMLElement>();
 let commandstatsInstance: echarts.ECharts | undefined;
 let usedmemoryInstance: echarts.ECharts | undefined;
+
+/** 内存降级模式（MemoryCacheClient.Info() 会返回 cache_backend:memory） */
+const isMemoryMode = computed(() => (cache.value.info as any)?.cache_backend === 'memory');
 
 /** 概览项（与原表格顺序一致） */
 const overviewItems = computed(() => {

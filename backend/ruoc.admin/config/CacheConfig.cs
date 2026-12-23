@@ -4,6 +4,7 @@ using FreeRedis;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using sevencat.common;
+using ruoc.common.cache;
 using ruoc.config.impl;
 using ZiggyCreatures.Caching.Fusion;
 
@@ -12,6 +13,13 @@ namespace ruoc.config;
 [Configuration]
 public class CacheConfig
 {
+	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();
+
+	/// <summary>
+	/// 探测 Redis 连接时的默认连接超时（毫秒），避免 Redis 不可达时长时间阻塞启动
+	/// </summary>
+	private const int DefaultRedisConnectTimeoutMs = 2000;
+
 	[Bean]
 	public IMemoryCache CreateMemoryCache(IConfiguration cfg)
 	{
@@ -26,34 +34,80 @@ public class CacheConfig
 		return memoryCache;
 	}
 
+	/// <summary>
+	/// 创建缓存客户端：优先连接 Redis，未配置或连接失败时自动退化到内存缓存
+	/// </summary>
+	/// <param name="cfg">宿主配置</param>
+	/// <returns>缓存客户端</returns>
 	[Bean]
-	public RedisClient CreateRedisClient(IConfiguration cfg)
+	public ICacheClient CreateCacheClient(IConfiguration cfg)
 	{
 		var redisurl = cfg.GetValue<string>("cache:redisurl");
 		if (redisurl.IsNullOrWhiteSpace())
 		{
-			throw new InvalidOperationException("cache:redisurl 未配置，请在 .env 或 appsettings.json 中配置 Redis 连接串");
+			Log.Warn("【缓存】Redis 不可用（cache:redisurl 未配置），cache 回退到内存缓存模式（重启后缓存丢失，多实例不共享）");
+			return new MemoryCacheClient();
 		}
 
-		var cli = new RedisClient(redisurl);
-		cli.Serialize = obj => obj.ToJson();
-		cli.Deserialize = (json, type) => JsonSerializer.Deserialize(json, type);
-		return cli;
+		RedisClient cli = null;
+		try
+		{
+			// 未显式配置连接超时时补一个较短超时，保证 Redis 不可达时能快速退化到内存
+			if (!redisurl.Contains("connectTimeout", StringComparison.OrdinalIgnoreCase))
+			{
+				redisurl += $",connectTimeout={DefaultRedisConnectTimeoutMs}";
+			}
+
+			cli = new RedisClient(redisurl);
+			cli.Serialize = obj => obj.ToJson();
+			cli.Deserialize = (json, type) => JsonSerializer.Deserialize(json, type);
+			// FreeRedis 构造时不会真正连接，Ping 一次确认 Redis 可用（含密码校验）
+			cli.Ping();
+			Log.Info("【缓存】Redis 连接成功，cache 使用 Redis 模式");
+			return new RedisCacheClient(cli);
+		}
+		catch (Exception ex)
+		{
+			try
+			{
+				cli?.Dispose();
+			}
+			catch
+			{
+				// 忽略释放异常
+			}
+
+			Log.Warn("【缓存】Redis 不可用（{0}），cache 回退到内存缓存模式（重启后缓存丢失，多实例不共享）", ex.Message);
+			Log.Debug(ex, "【缓存】Redis 连接失败详细信息");
+			return new MemoryCacheClient();
+		}
 	}
 
 	[Bean]
-	public IDistributedCache CreateDCache(RedisClient cli)
+	public IFusionCache CreateCache(ICacheClient cacheClient, IMemoryCache mc)
 	{
-		var distributedCache = new DistributedCache(cli);
-		return distributedCache;
-	}
+		var options = new FusionCacheOptions
+		{
+			// Redis 异常时熔断一段时间，期间跳过 L2 直接走 L1，避免每次请求都等 Redis 超时
+			DistributedCacheCircuitBreakerDuration = TimeSpan.FromSeconds(30),
+			DefaultEntryOptions =
+			{
+				// 回退：分布式缓存读取失败时允许使用 L1 中的旧值继续服务
+				IsFailSafeEnabled = true,
+				FailSafeMaxDuration = TimeSpan.FromHours(2),
+				FailSafeThrottleDuration = TimeSpan.FromSeconds(30),
+				DistributedCacheSoftTimeout = TimeSpan.FromMilliseconds(200),
+				DistributedCacheHardTimeout = TimeSpan.FromSeconds(2),
+			}
+		};
+		var cache = new FusionCache(options, mc);
+		// 仅 Redis 模式启用分布式二级缓存；内存模式只有本地一级缓存
+		if (cacheClient is RedisCacheClient redisCacheClient)
+		{
+			var serializer = new FusionCacheSystemTextJsonSerializer();
+			cache.SetupDistributedCache(new DistributedCache(redisCacheClient.Client), serializer);
+		}
 
-	[Bean]
-	public IFusionCache CreateCache(IDistributedCache dc, IMemoryCache mc)
-	{
-		var cache = new FusionCache(new FusionCacheOptions(), mc);
-		var serializer = new FusionCacheSystemTextJsonSerializer();
-		cache.SetupDistributedCache(dc, serializer);
 		return cache;
 	}
 }

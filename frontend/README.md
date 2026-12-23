@@ -41,7 +41,7 @@ cd backend/ruoc.admin
 dotnet run --no-launch-profile     # 监听 http://*:7050
 ```
 
-依赖：Redis `127.0.0.1:6379`（或 SQLite，见 `appsettings.json` 与 `.env`，可参考 `.env.example`）。
+依赖：SQLite（默认）；可选 Redis `127.0.0.1:6379`（配置 `cache:redisurl`，见 `appsettings.json` 与 `.env`，可参考 `.env.example`）。未配置或连不上 Redis 时后端自动退化为内存缓存。
 空库首次启动会自动建表并写入基础数据。
 
 ---

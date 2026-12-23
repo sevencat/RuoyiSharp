@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using ruoc.common;
+using ruoc.common.cache;
 using ruoc.common.captcha.config;
 using ruoc.common.constant;
 using ruoc.common.db;
@@ -15,6 +16,7 @@ using ruoc.common.excel;
 using ruoc.common.security;
 using ruoc.common.security.config;
 using ruoc.config;
+using ruoc.config.impl;
 using ruoc.sys.bo;
 using ruoc.sys.entity.db;
 using ruoc.sys.init;
@@ -27,7 +29,8 @@ using BC = BCrypt.Net.BCrypt;
 namespace ruoc.tests;
 
 /// <summary>
-/// 集成测试用的真实环境：临时 SQLite 数据库 + 本地 Redis（不可用时相关测试自动跳过）。
+/// 集成测试用的真实环境：临时 SQLite 数据库 + 本地 Redis；本地 Redis 不可用时自动使用内存缓存退化实现。
+/// 通过 <see cref="CreateMemory"/> 可创建强制使用内存缓存的测试环境。
 /// </summary>
 public sealed class BackendIntegrationFixture : IDisposable
 {
@@ -56,7 +59,7 @@ public sealed class BackendIntegrationFixture : IDisposable
 	public bool RedisAvailable { get; }
 	public string DbPath { get; }
 	public IFreeSql Fsql { get; }
-	public RedisClient Redis { get; }
+	public ICacheClient CacheClient { get; }
 	public IMapper Mapper { get; }
 	public CaptchaProperties CaptchaProperties { get; } = new() { Enabled = false };
 	public PasswordProperties PasswordProperties { get; } = new() { MaxRetryCount = 5 };
@@ -66,14 +69,18 @@ public sealed class BackendIntegrationFixture : IDisposable
 	public SysRoleService RoleService { get; }
 	public SysUserService UserService { get; }
 
-	public BackendIntegrationFixture()
+	public BackendIntegrationFixture() : this(false)
 	{
-		RedisAvailable = TryCheckRedis();
-		if (!RedisAvailable)
-		{
-			return;
-		}
+	}
 
+	/// <summary>创建强制使用内存缓存的测试环境（不依赖 Redis）</summary>
+	public static BackendIntegrationFixture CreateMemory()
+	{
+		return new BackendIntegrationFixture(true);
+	}
+
+	private BackendIntegrationFixture(bool forceMemory)
+	{
 		DbPath = Path.Combine(Path.GetTempPath(), $"ruoc-it-{Guid.NewGuid():N}.db");
 		Fsql = new FreeSqlBuilder()
 			.UseConnectionString(DataType.Sqlite, $"Data Source={DbPath};Pooling=true")
@@ -82,8 +89,19 @@ public sealed class BackendIntegrationFixture : IDisposable
 		Fsql.UseJsonMap();
 		FSqlAop.SetupFreesql(Fsql);
 
-		Redis = new RedisClient(RedisUrl);
-		ClearRedisKeys();
+		// 与运行时一致：未强制内存且本地 Redis 可用时走 Redis，否则退化到内存缓存
+		if (forceMemory || !TryCheckRedis())
+		{
+			CacheClient = new MemoryCacheClient();
+			RedisAvailable = false;
+		}
+		else
+		{
+			CacheClient = new RedisCacheClient(new RedisClient(RedisUrl));
+			RedisAvailable = true;
+		}
+
+		CacheClient.ClearAsync().GetAwaiter().GetResult();
 
 		var memoryCache = new MemoryCache(new MemoryCacheOptions());
 		var fusionCache = new FusionCache(new FusionCacheOptions(), memoryCache);
@@ -93,8 +111,8 @@ public sealed class BackendIntegrationFixture : IDisposable
 		var clientService = new SysClientService(Fsql, Mapper);
 		var loginInfoService = new SysLoginInfoService(Fsql, Mapper, HttpContextAccessor, clientService);
 		LoginService = new LoginService(Mapper, Fsql, HttpContextAccessor, CaptchaProperties, PasswordProperties,
-			fusionCache, Redis, clientService, loginInfoService);
-		OnlineService = new SysUserOnlineService(fusionCache, Redis, LoginService, sseManager);
+			fusionCache, CacheClient, clientService, loginInfoService);
+		OnlineService = new SysUserOnlineService(fusionCache, CacheClient, LoginService, sseManager);
 		var deptService = new SysDeptService(Fsql, Mapper, LoginService);
 		RoleService = new SysRoleService(Fsql, Mapper, LoginService, OnlineService);
 		var configService = new SysConfigService(Fsql, Mapper, LoginService);
@@ -179,23 +197,11 @@ public sealed class BackendIntegrationFixture : IDisposable
 		return bo.RoleId!.Value;
 	}
 
-	private void ClearRedisKeys()
+	private void ClearCacheKeys()
 	{
 		try
 		{
-			var keys = new List<string>();
-			foreach (var batch in Redis.Scan("*", 200, null))
-			{
-				if (batch != null)
-				{
-					keys.AddRange(batch);
-				}
-			}
-
-			if (keys.Count > 0)
-			{
-				Redis.Del(keys.ToArray());
-			}
+			CacheClient?.ClearAsync().GetAwaiter().GetResult();
 		}
 		catch
 		{
@@ -205,12 +211,7 @@ public sealed class BackendIntegrationFixture : IDisposable
 
 	public void Dispose()
 	{
-		if (!RedisAvailable)
-		{
-			return;
-		}
-
-		ClearRedisKeys();
+		ClearCacheKeys();
 		try
 		{
 			Fsql?.Dispose();
@@ -230,18 +231,6 @@ public sealed class BackendIntegrationFixture : IDisposable
 		catch
 		{
 			// ignore
-		}
-	}
-}
-
-/// <summary>Redis 不可用时自动跳过的 Fact</summary>
-public sealed class RedisFactAttribute : FactAttribute
-{
-	public RedisFactAttribute()
-	{
-		if (!BackendIntegrationFixture.TryCheckRedis())
-		{
-			Skip = "未检测到本地 Redis（127.0.0.1:6379），跳过集成测试";
 		}
 	}
 }

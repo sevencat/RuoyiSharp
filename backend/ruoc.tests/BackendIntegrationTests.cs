@@ -1,7 +1,9 @@
 using FreeSql;
+using ruoc.common.cache;
 using ruoc.common.constant;
 using ruoc.common.entity;
 using ruoc.common.exception.user;
+using ruoc.config.impl;
 using ruoc.sys.bo;
 using ruoc.sys.entity.db;
 using ruoc.sys.init;
@@ -12,9 +14,9 @@ using BC = BCrypt.Net.BCrypt;
 namespace ruoc.tests;
 
 /// <summary>
-/// 登录、权限、用户 CRUD 的后端集成测试（真实 SQLite + 本地 Redis）。
-/// 需要本机 127.0.0.1:6379 上的 Redis（密码见 <see cref="BackendIntegrationFixture.RedisUrl"/>），
-/// 检测不到 Redis 时所有用例自动跳过（便于 CI 环境运行）。
+/// 登录、权限、用户 CRUD 的后端集成测试（真实 SQLite + 本地 Redis 或内存缓存退化实现）。
+/// 本机 127.0.0.1:6379 上有 Redis（密码见 <see cref="BackendIntegrationFixture.RedisUrl"/>）时走 Redis，
+/// 没有 Redis 时自动退化到内存缓存，用例仍照常执行。
 /// </summary>
 public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClassFixture<BackendIntegrationFixture>
 {
@@ -22,7 +24,7 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 
 	// ---------------- 登录 ----------------
 
-	[RedisFact]
+	[Fact]
 	public async Task AdminLogin_ReturnsToken_WithSuperAdminPermissions_AndOnlineIndex()
 	{
 		var token = await fixture.LoginAsync(SysSeedData.AdminUserName, SysSeedData.AdminPlainPassword);
@@ -37,13 +39,13 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 		Assert.True(await fixture.LoginService.CheckRoles(SystemConstants.SUPER_ADMIN_ROLE_KEY));
 
 		// 在线会话独立索引：登录后 token 出现在 online_tokens 集合中，且在线设备列表能查到
-		Assert.True(await fixture.Redis.SIsMemberAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token));
+		Assert.True(await fixture.CacheClient.SIsMemberAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token));
 		var myDevices = await fixture.OnlineService.SelectMyOnlineList();
 		Assert.NotNull(myDevices);
 		Assert.Contains(myDevices!, d => d.TokenId == token);
 	}
 
-	[RedisFact]
+	[Fact]
 	public async Task WrongPassword_IncrementsAtomicCounter_AndSuccessClearsIt()
 	{
 		var userName = Unique("it_wrongpwd");
@@ -60,16 +62,16 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 		Assert.Contains("user.password.not.match", ex.BuildMessage());
 
 		// Redis 中的错误计数已原子累加
-		var count = await fixture.Redis.GetAsync(GlobalConstants.PWD_ERR_CNT_KEY + userName);
+		var count = await fixture.CacheClient.GetAsync(GlobalConstants.PWD_ERR_CNT_KEY + userName);
 		Assert.Equal("1", count);
 
 		// 登录成功会清零计数
 		var token = await fixture.LoginAsync(userName, password);
 		Assert.False(string.IsNullOrWhiteSpace(token));
-		Assert.Null(await fixture.Redis.GetAsync(GlobalConstants.PWD_ERR_CNT_KEY + userName));
+		Assert.Null(await fixture.CacheClient.GetAsync(GlobalConstants.PWD_ERR_CNT_KEY + userName));
 	}
 
-	[RedisFact]
+	[Fact]
 	public async Task Login_IsLocked_AfterMaxRetries_UntilUnlocked()
 	{
 		var userName = Unique("it_lock");
@@ -112,7 +114,7 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 		}
 	}
 
-	[RedisFact]
+	[Fact]
 	public async Task DisabledUser_TokenIsInvalidated_AndLoginIsBlocked()
 	{
 		var userName = Unique("it_disabled");
@@ -143,7 +145,7 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 
 	// ---------------- 权限 ----------------
 
-	[RedisFact]
+	[Fact]
 	public async Task RoleMenus_DeterminePermissionAndRoleChecks()
 	{
 		var menu = (await fixture.Fsql.Select<TSysMenu>()
@@ -170,7 +172,7 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 		Assert.False(await fixture.LoginService.CheckRoles(SystemConstants.SUPER_ADMIN_ROLE_KEY));
 	}
 
-	[RedisFact]
+	[Fact]
 	public async Task RemovingRoleFromUser_InvalidatesExistingSession()
 	{
 		var roleKey = Unique("it_role2");
@@ -192,7 +194,7 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 
 	// ---------------- 用户 CRUD ----------------
 
-	[RedisFact]
+	[Fact]
 	public async Task UserCrud_CreateReadUpdateResetDelete()
 	{
 		fixture.SetToken(null);
@@ -282,5 +284,45 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClass
 			clientId = BackendIntegrationFixture.PcClientId
 		}));
 		Assert.Contains("user.not.exists", ex.BuildMessage());
+	}
+
+	[Fact]
+	public async Task MemoryFallback_LoginOnlineAndPasswordLock_WorkWithoutRedis()
+	{
+		using var memoryFixture = BackendIntegrationFixture.CreateMemory();
+		Assert.IsType<MemoryCacheClient>(memoryFixture.CacheClient);
+		Assert.False(memoryFixture.RedisAvailable);
+
+		var token = await memoryFixture.LoginAsync(SysSeedData.AdminUserName, SysSeedData.AdminPlainPassword);
+		Assert.False(string.IsNullOrWhiteSpace(token));
+		memoryFixture.SetToken(token);
+		var loginUser = await memoryFixture.LoginService.GetLoginUser();
+		Assert.NotNull(loginUser);
+		Assert.Equal(SystemConstants.SUPER_ADMIN_USER_ID, loginUser!.UserId);
+
+		// 在线会话索引在内存缓存中可用
+		Assert.True(await memoryFixture.CacheClient.SIsMemberAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token));
+		var myDevices = await memoryFixture.OnlineService.SelectMyOnlineList();
+		Assert.NotNull(myDevices);
+		Assert.Contains(myDevices!, d => d.TokenId == token);
+
+		// 错误密码计数与锁定在内存缓存中可用
+		var userName = Unique("it_mem");
+		const string password = "Init#2026!aB";
+		await memoryFixture.CreateUserAsync(userName, password);
+		memoryFixture.SetToken(null);
+		await Assert.ThrowsAsync<UserException>(() => memoryFixture.LoginService.login(new LoginBody
+		{
+			username = userName,
+			password = "bad-password",
+			clientId = BackendIntegrationFixture.PcClientId
+		}));
+		Assert.Equal("1", await memoryFixture.CacheClient.GetAsync(GlobalConstants.PWD_ERR_CNT_KEY + userName));
+
+		// 强退后在线索引与会话缓存同时清理
+		await memoryFixture.OnlineService.ForceLogout(token);
+		Assert.False(await memoryFixture.CacheClient.SIsMemberAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token));
+		memoryFixture.SetToken(token);
+		Assert.Null(await memoryFixture.LoginService.GetLoginUser());
 	}
 }

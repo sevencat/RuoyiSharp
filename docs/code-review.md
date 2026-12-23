@@ -41,7 +41,7 @@
 
 - [x] **6. 异常信息直接回显给前端**：`GlobalExceptionMiddleware` 未处理异常已改为返回通用提示「系统异常，请稍后重试」，异常详情只记服务端日志。
 - [x] **7. 生产凭据与配置泄露风险**
-  - 已完成：密码错误计数增加 10 分钟 TTL；按需求数据库初始化时打印超级管理员账号与初始密码，方便首次部署；SSE 改为短期票据认证（前端先 `POST /api/resource/message/ticket` 获取票据，SSE 连接用 `?ticket=`，登录 token 不再出现在 URL/访问日志中）；密码错误计数改为 Redis `INCR` + `EXPIRE` 原子累加，并统一直接走 Redis 读写；种子客户端密钥改为强口令（`pc` → `Pc#2026!aB9xQm2s`，`app` → `App#2026!zR7kTn4w`），并同步更新 `ClientId` 为新的 md5 值与前端 `.env` 中的 `VITE_APP_CLIENT_ID`；`appsettings.json` 默认关闭验证码（用户确认没问题）。
+  - 已完成：密码错误计数增加 10 分钟 TTL；按需求数据库初始化时打印超级管理员账号与初始密码，方便首次部署；SSE 改为短期票据认证（前端先 `POST /api/resource/message/ticket` 获取票据，SSE 连接用 `?ticket=`，登录 token 不再出现在 URL/访问日志中）；密码错误计数改为缓存客户端的 `INCR` + `EXPIRE` 原子累加（Redis 模式走 Redis 原生命令，内存退化模式走进程内锁），并统一通过 `ICacheClient` 读写；种子客户端密钥改为强口令（`pc` → `Pc#2026!aB9xQm2s`，`app` → `App#2026!zR7kTn4w`），并同步更新 `ClientId` 为新的 md5 值与前端 `.env` 中的 `VITE_APP_CLIENT_ID`；`appsettings.json` 默认关闭验证码（用户确认没问题）。
 - [x] **8. 登录态校验覆盖面**
   - 已完成：管理端写操作主动失效 token/SSE；登录/登录日志的设备类型从 `sys_client.device_type` 解析；`LoginService.GetLoginUser` / `GetLoginUserByToken` 每次读取缓存后校验账号当前 `Status`/`DelFlag`（Redis `global:user_status:{userId}` 缓存 60 秒，管理端修改/删除用户时清理该缓存，失效则立即移除 token 与在线索引）；在线会话改为 Redis Set `global:online_tokens` 独立索引（登录加入、登出/踢出/过期移除），不再扫描 Redis key。
 - [x] **9. `SysUserController.getInfo` 未忽略数据权限**：已改为与 `SysProfileController` 一致，使用 `DataPermissionHelper.IgnoreAsync`。
@@ -55,9 +55,9 @@
 - [x] **3. 分页缺少上限与排序字段校验**：`PageQuery2.DEFAULT_PAGE_SIZE` 改为 20，新增 `MAX_PAGE_SIZE = 500`；`ToPage` 归一化页码/页大小并校验 `OrderByColumn` 为实体公开属性。
 - [x] **4. 日期范围查询漏掉结束当天**：6 处 `el-date-picker` 均补 `:default-time="[00:00:00, 23:59:59]"`。
 - [x] **5. MySQL 字符集配置与代码假设冲突**：`DbMysqlConfig` 改为 `CharacterSet = "utf8mb4"`。
-- [ ] **6. 缓存配置与部署配置（部分处理）**
-  - 已完成：`CacheConfig` 缺少 `cache:redisurl` 时抛出明确错误；`appsettings.json` 的 `oss.url` 改为相对路径 `/upload`，开发代理补充 `/upload`；新增 `backend/ruoc.admin/.env.example` 与根目录 `README.md`。
-  - 不处理（用户确认）：Redis 不可用/未配置时的纯内存降级方案，本系统默认依赖 Redis；FusionCache 暂不配置 `FailSafe`/超时（默认行为）。
+- [x] **6. 缓存配置与部署配置**
+  - `CacheConfig` 通过 `ICacheClient`（`ruoc.common.cache`）抽象缓存客户端：配置 `cache:redisurl` 且 `Ping()` 成功时走 `RedisCacheClient` 并挂载 FusionCache L2；未配置或连接失败时自动退化为 `MemoryCacheClient`（进程内、重启丢失、多实例不共享），FusionCache 仅用本地 L1，并启用 FailSafe / 熔断 / 分布式缓存超时。`LoginService` / `SysUserOnlineService` / `CacheController` 统一注入 `ICacheClient`，无 Redis 时登录、在线会话、密码错误计数与缓存监控均可正常工作。
+  - `appsettings.json` 的 `oss.url` 改为相对路径 `/upload`，开发代理补充 `/upload`；新增 `backend/ruoc.admin/.env.example` 与根目录 `README.md`。
 - [x] **7. 在线用户监控使用 Redis `KEYS`**：`SysUserOnlineService.GetOnlineSessions` 已改用 FreeRedis `Scan(pattern, 500, null)` 增量扫描。
 - [x] **8. SSE 实现并发与连接管理隐患（单实例部分已修复）**
   - 已完成：`SseManager` 为每个连接封装写入锁串行化写入；增加 15 秒心跳注释行；`KickOff/KickOffAll` 通过取消信号唤醒 `RegisterClientAsync` 并统一释放；移除前端 `push.ts` 中后端不支持 WebSocket 分支。
@@ -107,6 +107,6 @@
   - 已检查前端：受影响的 long 字段（`loginTime`、`timestamp`、`activeTimeout`、`timeout`、`expireIn` 等）前端类型均为 `number` 或 `number | string`，`parseTime` 支持数字与字符串，`NoticeBox`/`store/notice` 也按值使用，无 `=== '...'` 之类的字符串假设；雪花 ID 仍为字符串。无需调整。
 
 - [x] **7. 登录/权限/用户 CRUD 集成测试**
-  - 已新增 `backend/ruoc.tests/BackendIntegrationFixture.cs` 与 `BackendIntegrationTests.cs`：使用临时 SQLite 真实建表 + 种子数据与本地 Redis（`global:user_token:*`、在线会话索引、密码重试计数），覆盖管理员登录与超级权限、错误密码原子计数与清零、连续失败锁定与解锁、停用后 token 失效与登录拦截、角色菜单决定权限/角色校验、取消角色后旧会话失效、用户增删改查（含逻辑删除、用户名复用、重置密码旧 token 失效）。Redis 不可用时通过 `RedisFactAttribute` 自动跳过（便于 CI）。当前 55 个测试全部通过。
+  - 已新增 `backend/ruoc.tests/BackendIntegrationFixture.cs` 与 `BackendIntegrationTests.cs`：使用临时 SQLite 真实建表 + 种子数据与缓存客户端（本地 Redis 可用时走 Redis，否则自动退化为 `MemoryCacheClient`，亦可通过 `CreateMemory()` 强制内存模式），覆盖管理员登录与超级权限、错误密码原子计数与清零、连续失败锁定与解锁、停用后 token 失效与登录拦截、角色菜单决定权限/角色校验、取消角色后旧会话失效、用户增删改查（含逻辑删除、用户名复用、重置密码旧 token 失效）以及无 Redis 的内存回退流程；另有 `CacheConfigTests` / `MemoryCacheClientTests` 覆盖退化选择与内存实现行为。无 Redis 时测试不再跳过，当前 65 个测试全部通过。
 
 - [ ] **8. 其它既有待办**：`frontendold/` 保留、`launchSettings.json` 不动（按用户要求）。

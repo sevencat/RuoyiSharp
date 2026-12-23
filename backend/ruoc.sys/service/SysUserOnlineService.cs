@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
-using FreeRedis;
 using sevencat.common;
+using ruoc.common.cache;
 using ruoc.common.constant;
 using ruoc.common.entity;
 using ruoc.sys.dto;
@@ -22,7 +22,7 @@ namespace ruoc.sys.service;
 [Component]
 public class SysUserOnlineService(
 	IFusionCache cache,
-	RedisClient redisClient,
+	ICacheClient cacheClient,
 	LoginService loginService,
 	SseManager sseManager)
 {
@@ -90,7 +90,7 @@ public class SysUserOnlineService(
 		// 先取出会话，用于定位对应的 SSE 连接后再清除缓存
 		var target = await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + tokenId);
 		await cache.RemoveAsync(OnlineTokenKey + tokenId);
-		await redisClient.SRemAsync(OnlineTokenSetKey, tokenId);
+		await cacheClient.SRemAsync(OnlineTokenSetKey, tokenId);
 		if (target?.UserId is long userId)
 		{
 			// 通知并关闭被强退用户的 SSE 连接
@@ -120,7 +120,7 @@ public class SysUserOnlineService(
 		if (target.GetLoginId() == loginUser.GetLoginId())
 		{
 			await cache.RemoveAsync(OnlineTokenKey + tokenId);
-			await redisClient.SRemAsync(OnlineTokenSetKey, tokenId);
+			await cacheClient.SRemAsync(OnlineTokenSetKey, tokenId);
 			if (target.UserId is long userId)
 			{
 				// 通知并关闭被强退设备的 SSE 连接
@@ -166,7 +166,7 @@ public class SysUserOnlineService(
 			if (session.UserId is long uid && ids.Contains(uid))
 			{
 				await cache.RemoveAsync(OnlineTokenKey + token);
-				await redisClient.SRemAsync(OnlineTokenSetKey, token);
+				await cacheClient.SRemAsync(OnlineTokenSetKey, token);
 			}
 		}
 
@@ -187,7 +187,7 @@ public class SysUserOnlineService(
 			return;
 		}
 
-		await redisClient.DelAsync(GlobalConstants.USER_STATUS_KEY + userId);
+		await cacheClient.DelAsync(GlobalConstants.USER_STATUS_KEY + userId);
 	}
 
 	/// <summary>
@@ -206,7 +206,7 @@ public class SysUserOnlineService(
 			await cache.RemoveAsync(OnlineTokenKey + token);
 		}
 
-		await redisClient.DelAsync(OnlineTokenSetKey);
+		await cacheClient.DelAsync(OnlineTokenSetKey);
 
 		foreach (var userId in entries
 			         .Where(x => x.User.UserId.HasValue)
@@ -232,7 +232,7 @@ public class SysUserOnlineService(
 	/// </summary>
 	private async Task<List<(string Token, LoginUser User)>> GetOnlineSessionEntriesAsync()
 	{
-		var tokens = await redisClient.SMembersAsync(OnlineTokenSetKey);
+		var tokens = await cacheClient.SMembersAsync(OnlineTokenSetKey);
 		if (tokens == null || tokens.Length == 0)
 		{
 			return [];
@@ -267,7 +267,7 @@ public class SysUserOnlineService(
 		// 清理索引里已过期的 token（用户登出/过期后 token 缓存被删除，但集合成员需显式移除）
 		if (expiredTokens.Count > 0)
 		{
-			await redisClient.SRemAsync(OnlineTokenSetKey, expiredTokens.ToArray());
+			await cacheClient.SRemAsync(OnlineTokenSetKey, expiredTokens.ToArray());
 		}
 
 		return result;

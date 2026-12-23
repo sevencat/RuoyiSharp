@@ -36,7 +36,7 @@ public static class SysDbInitializer
 	public static void Init()
 	{
 		var fsql = IocFactory.GetService<IFreeSql>()
-		           ?? throw new InvalidOperationException("未能从容器解析 IFreeSql，请检查 db:type 配置（mysql / sqlite）");
+		           ?? throw new InvalidOperationException("未能从容器解析 IFreeSql，请检查 db:type 配置（mysql / sqlite / pgsql）");
 		Init(fsql);
 	}
 

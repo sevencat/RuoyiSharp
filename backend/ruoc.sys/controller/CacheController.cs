@@ -1,6 +1,6 @@
-using FreeRedis;
 using Microsoft.AspNetCore.Mvc;
 using sevencat.common.entity;
+using ruoc.common.cache;
 using ruoc.common.security.attr;
 using ruoc.sys.vo;
 
@@ -11,11 +11,11 @@ namespace ruoc.sys.controller;
 /// </summary>
 /// <remarks>
 /// Java 端通过 <c>RedissonConnectionFactory</c> 获取 <c>RedisConnection</c> 后调用 <c>commands()</c>；
-/// C# 端直接注入 FreeRedis 的 <see cref="RedisClient"/>（等价于 Java 的 Redis 连接工厂）。
+/// C# 端注入 <see cref="ICacheClient"/>（有 Redis 时读 Redis 监控信息，无 Redis 时返回内存缓存信息）。
 /// </remarks>
 [ApiController]
 [Route("/api/monitor/cache")]
-public class CacheController(RedisClient redisClient)
+public class CacheController(ICacheClient cacheClient)
 {
 	/// <summary>
 	/// 命令统计项在 INFO 中的键前缀（对应 Java 的 <c>cmdstat_</c>）
@@ -31,7 +31,7 @@ public class CacheController(RedisClient redisClient)
 	public R<CacheListInfoVo> GetInfo()
 	{
 		// 对应 Java 的 connection.commands().info("commandstats")
-		var commandStats = ParseInfo(redisClient.Info("commandstats"));
+		var commandStats = ParseInfo(cacheClient.Info("commandstats"));
 		var pieList = new List<Dictionary<string, string>>();
 		foreach (var (key, property) in commandStats)
 		{
@@ -47,9 +47,9 @@ public class CacheController(RedisClient redisClient)
 		return R.Success(new CacheListInfoVo
 		{
 			// 对应 Java 的 connection.commands().info()
-			Info = ParseInfo(redisClient.Info()),
+			Info = ParseInfo(cacheClient.Info()),
 			// 对应 Java 的 connection.commands().dbSize()
-			DbSize = redisClient.DbSize(),
+			DbSize = cacheClient.DbSize(),
 			CommandStats = pieList
 		});
 	}
