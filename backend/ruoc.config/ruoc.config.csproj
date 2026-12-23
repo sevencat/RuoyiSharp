@@ -27,6 +27,7 @@
         <PackageReference Include="Sevencat.ImageFacade.SdcbSimdCodecsAio" Version="0.8.0" PrivateAssets="compile" />
         <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" PrivateAssets="compile" />
         <PackageReference Include="MiniExcel" Version="2.0.1" PrivateAssets="compile" />
+        <PackageReference Include="dotenv.net" Version="4.2.0" PrivateAssets="compile" />
     </ItemGroup>
 
 </Project>

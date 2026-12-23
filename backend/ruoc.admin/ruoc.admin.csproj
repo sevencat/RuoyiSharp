@@ -24,7 +24,6 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="dotenv.net" Version="4.2.0" />
         <PackageReference Include="FreeSql.Provider.MySqlConnector" Version="3.5.312" />
         <PackageReference Include="FreeSql.Provider.PostgreSQL" Version="3.5.312" />
         <PackageReference Include="FreeSql.Provider.Sqlite" Version="3.5.312" />

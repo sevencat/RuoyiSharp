@@ -1,5 +1,4 @@
 using System.Text;
-using dotenv.net;
 using NLog.Extensions.Logging;
 using ruoc.common;
 using ruoc.config;
@@ -16,7 +15,7 @@ public class Program
 
 	public static void Main(string[] args)
 	{
-		DotEnv.Load();
+		EnvConfig.Load();
 		var builder = WebApplication.CreateBuilder(args);
 		builder.Logging.ClearProviders().AddNLog();
 		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
