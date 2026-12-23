@@ -25,7 +25,6 @@ using ruoc.sys.init;
 using ruoc.sys.service;
 using ruoc.sys.vo;
 using Xunit;
-using ZiggyCreatures.Caching.Fusion;
 using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.tests;
@@ -126,30 +125,26 @@ public sealed class BackendIntegrationFixture : IDisposable
 		Fsql.UseJsonMap();
 		FSqlAop.SetupFreesql(Fsql);
 
-		// 与运行时一致：未强制内存且本地 Redis 可用时走 Redis，否则退化到内存缓存
-		if (forceMemory || !TryCheckRedis())
-		{
-			CacheClient = new MemoryCacheClient();
-			RedisAvailable = false;
-		}
-		else
-		{
-			CacheClient = new RedisCacheClient(new RedisClient(RedisUrl));
-			RedisAvailable = true;
-		}
+		// 与运行时一致：走 CacheConfig 统一装配（对象缓存 FusionCache + 命令级 Redis/内存），Redis 不可用时自动退化
+		var cacheConfig = new ConfigurationBuilder()
+			.AddInMemoryCollection(new Dictionary<string, string>
+			{
+				["cache:redisurl"] = forceMemory || !TryCheckRedis() ? "" : RedisUrl
+			})
+			.Build();
+		CacheClient = new CacheConfig().CreateCacheClient(cacheConfig);
+		RedisAvailable = CacheClient is RedisCacheClient;
 
 		CacheClient.ClearAsync().GetAwaiter().GetResult();
 
-		var memoryCache = new MemoryCache(new MemoryCacheOptions());
-		var fusionCache = new FusionCache(new FusionCacheOptions(), memoryCache);
 		Mapper = new Mapper();
 
 		var sseManager = new SseManager();
 		var clientService = new SysClientService(Fsql, Mapper);
 		var loginInfoService = new SysLoginInfoService(Fsql, Mapper, HttpContextAccessor, clientService);
 		LoginService = new LoginService(Mapper, Fsql, HttpContextAccessor, CaptchaProperties, PasswordProperties,
-			fusionCache, CacheClient, clientService, loginInfoService);
-		OnlineService = new SysUserOnlineService(fusionCache, CacheClient, LoginService, sseManager);
+			CacheClient, clientService, loginInfoService);
+		OnlineService = new SysUserOnlineService(CacheClient, LoginService, sseManager);
 		var deptService = new SysDeptService(Fsql, Mapper, LoginService);
 		RoleService = new SysRoleService(Fsql, Mapper, LoginService, OnlineService);
 		var configService = new SysConfigService(Fsql, Mapper, LoginService);

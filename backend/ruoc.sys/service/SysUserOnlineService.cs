@@ -4,7 +4,6 @@ using ruoc.common.cache;
 using ruoc.common.constant;
 using ruoc.common.entity;
 using ruoc.sys.dto;
-using ZiggyCreatures.Caching.Fusion;
 
 namespace ruoc.sys.service;
 
@@ -13,7 +12,7 @@ namespace ruoc.sys.service;
 /// </summary>
 /// <remarks>
 /// Java 端在线会话存放在 Redis 的 <c>online_tokens:{token}</c>（<c>UserOnlineDTO</c>），token 生命周期由 Sa-Token 维护；
-/// C# 端登录态存放在 FusionCache 的 <c>global:user_token:{token}</c>（<c>LoginUser</c>），因此对应关系调整为：
+/// C# 端登录态存放在对象缓存的 <c>global:user_token:{token}</c>（<c>LoginUser</c>），因此对应关系调整为：
 /// 1. 会话对象由 <c>UserOnlineDTO</c> 改为 <c>LoginUser</c>，读取后映射为 <c>UserOnlineDTO</c> 返回；
 /// 2. 在线列表改为读取 Redis Set <c>global:online_tokens</c>（登录时加入、登出/踢出时移除），不再全库扫描 key；
 /// 3. token 是否有效直接以缓存中是否仍存在会话为准（Sa-Token 的 <c>getTokenActiveTimeoutByToken</c> 判断无需实现）；
@@ -21,7 +20,6 @@ namespace ruoc.sys.service;
 /// </remarks>
 [Component]
 public class SysUserOnlineService(
-	IFusionCache cache,
 	ICacheClient cacheClient,
 	LoginService loginService,
 	SseManager sseManager)
@@ -88,8 +86,8 @@ public class SysUserOnlineService(
 	public async Task ForceLogout(string tokenId)
 	{
 		// 先取出会话，用于定位对应的 SSE 连接后再清除缓存
-		var target = await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + tokenId);
-		await cache.RemoveAsync(OnlineTokenKey + tokenId);
+		var target = await cacheClient.GetAsync<LoginUser>(OnlineTokenKey + tokenId);
+		await cacheClient.DelAsync(OnlineTokenKey + tokenId);
 		await cacheClient.SRemAsync(OnlineTokenSetKey, tokenId);
 		if (target?.UserId is long userId)
 		{
@@ -110,7 +108,7 @@ public class SysUserOnlineService(
 			return;
 		}
 
-		var target = await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + tokenId);
+		var target = await cacheClient.GetAsync<LoginUser>(OnlineTokenKey + tokenId);
 		if (target == null)
 		{
 			return;
@@ -119,7 +117,7 @@ public class SysUserOnlineService(
 		// 只有目标会话属于当前登录账号时才允许强退
 		if (target.GetLoginId() == loginUser.GetLoginId())
 		{
-			await cache.RemoveAsync(OnlineTokenKey + tokenId);
+			await cacheClient.DelAsync(OnlineTokenKey + tokenId);
 			await cacheClient.SRemAsync(OnlineTokenSetKey, tokenId);
 			if (target.UserId is long userId)
 			{
@@ -165,7 +163,7 @@ public class SysUserOnlineService(
 		{
 			if (session.UserId is long uid && ids.Contains(uid))
 			{
-				await cache.RemoveAsync(OnlineTokenKey + token);
+				await cacheClient.DelAsync(OnlineTokenKey + token);
 				await cacheClient.SRemAsync(OnlineTokenSetKey, token);
 			}
 		}
@@ -203,7 +201,7 @@ public class SysUserOnlineService(
 
 		foreach (var (token, _) in entries)
 		{
-			await cache.RemoveAsync(OnlineTokenKey + token);
+			await cacheClient.DelAsync(OnlineTokenKey + token);
 		}
 
 		await cacheClient.DelAsync(OnlineTokenSetKey);
@@ -245,7 +243,7 @@ public class SysUserOnlineService(
 				return ((string Token, LoginUser User)?)null;
 			}
 
-			var session = await cache.GetOrDefaultAsync<LoginUser>(OnlineTokenKey + token);
+			var session = await cacheClient.GetAsync<LoginUser>(OnlineTokenKey + token);
 			return session == null ? null : (token, session);
 		});
 		var sessions = await Task.WhenAll(tasks);

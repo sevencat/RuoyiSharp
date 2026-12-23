@@ -35,18 +35,43 @@ public class CacheConfig
 	}
 
 	/// <summary>
-	/// 创建缓存客户端：优先连接 Redis，未配置或连接失败时自动退化到内存缓存
+	/// 创建缓存客户端：优先连接 Redis，未配置或连接失败时自动退化到内存缓存。
+	/// 同时装配 FusionCache（L1 + 可选 L2）承载对象缓存，命令级操作走 Redis 或内存实现。
+	/// </summary>
+	/// <param name="cfg">宿主配置</param>
+	/// <param name="mc">宿主共享的 IMemoryCache（FusionCache 的 L1）</param>
+	/// <returns>缓存客户端</returns>
+	[Bean]
+	public ICacheClient CreateCacheClient(IConfiguration cfg, IMemoryCache mc)
+	{
+		var redis = TryCreateRedisClient(cfg);
+		var fusion = CreateFusionCache(redis, mc);
+		var objects = new FusionCacheObjectCache(fusion);
+		return redis != null
+			? new RedisCacheClient(redis, objects)
+			: new MemoryCacheClient(objects);
+	}
+
+	/// <summary>
+	/// 单参数重载：便于测试直接构造缓存客户端（自行创建 L1 MemoryCache）
 	/// </summary>
 	/// <param name="cfg">宿主配置</param>
 	/// <returns>缓存客户端</returns>
-	[Bean]
 	public ICacheClient CreateCacheClient(IConfiguration cfg)
+	{
+		return CreateCacheClient(cfg, CreateMemoryCache(cfg));
+	}
+
+	/// <summary>
+	/// 创建 Redis 客户端并 Ping 校验；未配置或不可用时返回 null
+	/// </summary>
+	private RedisClient TryCreateRedisClient(IConfiguration cfg)
 	{
 		var redisurl = cfg.GetValue<string>("cache:redisurl");
 		if (redisurl.IsNullOrWhiteSpace())
 		{
 			Log.Warn("【缓存】Redis 不可用（cache:redisurl 未配置），cache 回退到内存缓存模式（重启后缓存丢失，多实例不共享）");
-			return new MemoryCacheClient();
+			return null;
 		}
 
 		RedisClient cli = null;
@@ -64,7 +89,7 @@ public class CacheConfig
 			// FreeRedis 构造时不会真正连接，Ping 一次确认 Redis 可用（含密码校验）
 			cli.Ping();
 			Log.Info("【缓存】Redis 连接成功，cache 使用 Redis 模式");
-			return new RedisCacheClient(cli);
+			return cli;
 		}
 		catch (Exception ex)
 		{
@@ -79,12 +104,14 @@ public class CacheConfig
 
 			Log.Warn("【缓存】Redis 不可用（{0}），cache 回退到内存缓存模式（重启后缓存丢失，多实例不共享）", ex.Message);
 			Log.Debug(ex, "【缓存】Redis 连接失败详细信息");
-			return new MemoryCacheClient();
+			return null;
 		}
 	}
 
-	[Bean]
-	public IFusionCache CreateCache(ICacheClient cacheClient, IMemoryCache mc)
+	/// <summary>
+	/// 创建 FusionCache：仅 Redis 模式启用分布式二级缓存；内存模式只有 L1（并启用 FailSafe/熔断/超时）
+	/// </summary>
+	private static IFusionCache CreateFusionCache(RedisClient redis, IMemoryCache mc)
 	{
 		var options = new FusionCacheOptions
 		{
@@ -101,11 +128,10 @@ public class CacheConfig
 			}
 		};
 		var cache = new FusionCache(options, mc);
-		// 仅 Redis 模式启用分布式二级缓存；内存模式只有本地一级缓存
-		if (cacheClient is RedisCacheClient redisCacheClient)
+		if (redis != null)
 		{
 			var serializer = new FusionCacheSystemTextJsonSerializer();
-			cache.SetupDistributedCache(new DistributedCache(redisCacheClient.Client), serializer);
+			cache.SetupDistributedCache(new DistributedCache(redis), serializer);
 		}
 
 		return cache;

@@ -1,11 +1,11 @@
 using CaptchaSharp;
 using Microsoft.AspNetCore.Mvc;
 using sevencat.common.entity;
+using ruoc.common.cache;
 using ruoc.common.captcha.config;
 using ruoc.common.constant;
 using ruoc.sys.service;
 using ruoc.sys.vo;
-using ZiggyCreatures.Caching.Fusion;
 
 namespace ruoc.sys.controller;
 
@@ -15,7 +15,7 @@ public class AuthController(
 	LoginService loginService,
 	CaptchaProperties captchaProperties,
 	CaptchaRenderer captchaRenderer,
-	IFusionCache cache)
+	ICacheClient cacheClient)
 {
 	public record CaptchaVo(bool CaptchaEnabled, string Uuid, string Img);
 
@@ -31,8 +31,7 @@ public class AuthController(
 		var verifyKey = GlobalConstants.CAPTCHA_CODE_KEY + uuid;
 		// 用 CaptchaSharp 的免混淆字母表（去掉 0/O、1/I/L、2/Z、5/S 等），答案只有大写字母和数字
 		var code = CaptchaSharp.Extensions.GetUniqueKey(6, CaptchaAlphabets.ConfusableFree);
-		await cache.SetAsync(verifyKey, code,
-			options => options.SetDuration(TimeSpan.FromMinutes(2)));
+		await cacheClient.SetAsync(verifyKey, code, TimeSpan.FromMinutes(2));
 		var result = captchaRenderer.Generate(code);
 		//这里要加进cache
 		return R.Success(new CaptchaVo(true, uuid, Convert.ToBase64String(result)));

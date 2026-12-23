@@ -4,6 +4,8 @@ namespace ruoc.config.impl;
 
 /// <summary>
 /// 内存版缓存客户端：未配置 Redis 或 Redis 不可用时作为降级实现。
+/// 命令级操作（计数、集合、监控）在进程内维护；对象缓存（<see cref="GetAsync{T}"/> /
+/// <see cref="SetAsync{T}"/>）委托 FusionCache 提供 L1 与 FailSafe 容错。
 /// 进程内有效，重启后数据丢失，多实例之间不共享。
 /// </summary>
 public sealed class MemoryCacheClient : ICacheClient
@@ -11,12 +13,29 @@ public sealed class MemoryCacheClient : ICacheClient
 	private readonly object _sync = new();
 	private readonly Dictionary<string, StringEntry> _strings = new(StringComparer.Ordinal);
 	private readonly Dictionary<string, HashSet<string>> _sets = new(StringComparer.Ordinal);
+	private readonly Dictionary<string, ObjectEntry> _objectsLocal = new(StringComparer.Ordinal);
+	private readonly FusionCacheObjectCache _objects;
 	private readonly DateTimeOffset _startedAt = DateTimeOffset.UtcNow;
 
 	private sealed class StringEntry
 	{
 		public string Value { get; init; }
 		public DateTimeOffset ExpireAt { get; set; } = DateTimeOffset.MaxValue;
+	}
+
+	private sealed class ObjectEntry
+	{
+		public object Value { get; init; }
+		public DateTimeOffset ExpireAt { get; set; } = DateTimeOffset.MaxValue;
+	}
+
+	public MemoryCacheClient() : this(null)
+	{
+	}
+
+	public MemoryCacheClient(FusionCacheObjectCache objects)
+	{
+		_objects = objects;
 	}
 
 	public Task<string> GetAsync(string key)
@@ -33,11 +52,61 @@ public sealed class MemoryCacheClient : ICacheClient
 		{
 			var now = DateTimeOffset.UtcNow;
 			_sets.Remove(key);
+			_objectsLocal.Remove(key);
 			_strings[key] = new StringEntry
 			{
 				Value = value,
 				ExpireAt = expireSeconds > 0 ? now.AddSeconds(expireSeconds) : DateTimeOffset.MaxValue
 			};
+		}
+
+		return Task.CompletedTask;
+	}
+
+	public Task<T> GetAsync<T>(string key)
+	{
+		if (_objects != null)
+		{
+			return _objects.GetAsync<T>(key);
+		}
+
+		lock (_sync)
+		{
+			if (key != null && _objectsLocal.TryGetValue(key, out var entry))
+			{
+				if (entry.ExpireAt > DateTimeOffset.UtcNow)
+				{
+					return Task.FromResult((T)entry.Value);
+				}
+
+				_objectsLocal.Remove(key);
+			}
+
+			return Task.FromResult(default(T));
+		}
+	}
+
+	public Task SetAsync<T>(string key, T value, TimeSpan? duration = null)
+	{
+		if (_objects != null)
+		{
+			return _objects.SetAsync(key, value, duration);
+		}
+
+		lock (_sync)
+		{
+			if (key != null)
+			{
+				_sets.Remove(key);
+				_strings.Remove(key);
+				_objectsLocal[key] = new ObjectEntry
+				{
+					Value = value,
+					ExpireAt = duration.HasValue && duration.Value > TimeSpan.Zero
+						? DateTimeOffset.UtcNow.Add(duration.Value)
+						: DateTimeOffset.MaxValue
+				};
+			}
 		}
 
 		return Task.CompletedTask;
@@ -92,11 +161,23 @@ public sealed class MemoryCacheClient : ICacheClient
 		}
 	}
 
-	public Task<long> DelAsync(params string[] keys)
+	public async Task<long> DelAsync(params string[] keys)
 	{
 		if (keys == null || keys.Length == 0)
 		{
-			return Task.FromResult(0L);
+			return 0L;
+		}
+
+		// 同时清理 FusionCache 对象缓存，避免删除登录态后 L1 仍残留旧对象
+		if (_objects != null)
+		{
+			foreach (var key in keys)
+			{
+				if (key != null)
+				{
+					await _objects.RemoveAsync(key);
+				}
+			}
 		}
 
 		lock (_sync)
@@ -111,13 +192,14 @@ public sealed class MemoryCacheClient : ICacheClient
 
 				var hit = _strings.Remove(key);
 				hit |= _sets.Remove(key);
+				hit |= _objectsLocal.Remove(key);
 				if (hit)
 				{
 					removed++;
 				}
 			}
 
-			return Task.FromResult(removed);
+			return removed;
 		}
 	}
 
@@ -144,6 +226,7 @@ public sealed class MemoryCacheClient : ICacheClient
 		lock (_sync)
 		{
 			_strings.Remove(key);
+			_objectsLocal.Remove(key);
 			if (!_sets.TryGetValue(key, out var set))
 			{
 				set = new HashSet<string>(StringComparer.Ordinal);
@@ -239,19 +322,25 @@ public sealed class MemoryCacheClient : ICacheClient
 		lock (_sync)
 		{
 			PurgeExpired(DateTimeOffset.UtcNow);
-			return _strings.Count + _sets.Count;
+			return _strings.Count + _sets.Count + _objectsLocal.Count;
 		}
 	}
 
-	public Task<long> ClearAsync()
+	public async Task<long> ClearAsync()
 	{
+		if (_objects != null)
+		{
+			await _objects.ClearAsync();
+		}
+
 		lock (_sync)
 		{
 			PurgeExpired(DateTimeOffset.UtcNow);
-			long count = _strings.Count + _sets.Count;
+			long count = _strings.Count + _sets.Count + _objectsLocal.Count;
 			_strings.Clear();
 			_sets.Clear();
-			return Task.FromResult(count);
+			_objectsLocal.Clear();
+			return count;
 		}
 	}
 
@@ -283,14 +372,30 @@ public sealed class MemoryCacheClient : ICacheClient
 			}
 		}
 
-		if (expired == null)
+		if (expired != null)
 		{
-			return;
+			foreach (var key in expired)
+			{
+				_strings.Remove(key);
+			}
 		}
 
-		foreach (var key in expired)
+		List<string> expiredObjects = null;
+		foreach (var (key, entry) in _objectsLocal)
 		{
-			_strings.Remove(key);
+			if (entry.ExpireAt <= now)
+			{
+				expiredObjects ??= [];
+				expiredObjects.Add(key);
+			}
+		}
+
+		if (expiredObjects != null)
+		{
+			foreach (var key in expiredObjects)
+			{
+				_objectsLocal.Remove(key);
+			}
 		}
 	}
 }

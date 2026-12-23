@@ -4,6 +4,10 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>disable</Nullable>
+        <PackageId>Sevencat.Ruoc.Sys</PackageId>
+        <Version>0.1.0</Version>
+        <Authors>Sevencat</Authors>
+        <Description>RuoyiSharp 系统模块：登录认证、用户/角色/菜单/部门等服务与控制器。</Description>
     </PropertyGroup>
 
     <ItemGroup>
@@ -19,7 +23,6 @@
         <PackageReference Include="NLog" Version="6.2.0"/>
         <PackageReference Include="Sevencat.SharpBoot" Version="0.2.1" />
         <PackageReference Include="sevencat.common" Version="1.1.0" />
-        <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
     </ItemGroup>
 
     <ItemGroup>

@@ -4,7 +4,8 @@ using ruoc.common.cache;
 namespace ruoc.config.impl;
 
 /// <summary>
-/// Redis 版缓存客户端：封装 FreeRedis 的 <see cref="RedisClient"/>。
+/// Redis 版缓存客户端：命令级操作（计数、集合、监控）走 FreeRedis，
+/// 对象缓存（<see cref="GetAsync{T}"/> / <see cref="SetAsync{T}"/>）委托 FusionCache。
 /// </summary>
 public sealed class RedisCacheClient : ICacheClient
 {
@@ -13,9 +14,12 @@ public sealed class RedisCacheClient : ICacheClient
 	/// </summary>
 	public RedisClient Client { get; }
 
-	public RedisCacheClient(RedisClient client)
+	private readonly FusionCacheObjectCache _objects;
+
+	public RedisCacheClient(RedisClient client, FusionCacheObjectCache objects)
 	{
 		Client = client ?? throw new ArgumentNullException(nameof(client));
+		_objects = objects ?? throw new ArgumentNullException(nameof(objects));
 	}
 
 	public async Task<string> GetAsync(string key)
@@ -26,6 +30,16 @@ public sealed class RedisCacheClient : ICacheClient
 	public async Task SetAsync(string key, string value, int expireSeconds = -1)
 	{
 		await Client.SetAsync(key, value, expireSeconds > 0 ? expireSeconds : -1);
+	}
+
+	public Task<T> GetAsync<T>(string key)
+	{
+		return _objects.GetAsync<T>(key);
+	}
+
+	public Task SetAsync<T>(string key, T value, TimeSpan? duration = null)
+	{
+		return _objects.SetAsync(key, value, duration);
 	}
 
 	public async Task<long> IncrAsync(string key)
@@ -43,6 +57,12 @@ public sealed class RedisCacheClient : ICacheClient
 		if (keys == null || keys.Length == 0)
 		{
 			return 0L;
+		}
+
+		// 同时清 FusionCache 的 L1（含 L2），避免删除登录态后 L1 仍残留旧对象
+		foreach (var key in keys)
+		{
+			await _objects.RemoveAsync(key);
 		}
 
 		return await Client.DelAsync(keys);
@@ -90,6 +110,8 @@ public sealed class RedisCacheClient : ICacheClient
 
 	public async Task<long> ClearAsync()
 	{
+		await _objects.ClearAsync();
+
 		var keys = new List<string>();
 		foreach (var batch in Client.Scan("*", 200, null))
 		{

@@ -14,7 +14,7 @@ minio 封装里 endpoint 和 url 可以不一致（内部问题），也解决�
 
 ### 不同模块之间互相调用的话，抽象出一个 api 比如 ruoc.sys.api，把数据库定义和需要暴露给外部的接口在这里体现。
 
-### 缓存使用 FusionCache + `ICacheClient`（抽象在 `ruoc.common.cache`，实现在 `ruoc.admin.config.impl`）：Redis 可用时走 `RedisCacheClient` 并挂载 FusionCache L2；未配置 `cache:redisurl` 或连接失败时自动退化为 `MemoryCacheClient`，FusionCache 仅用本地 L1（并启用 FailSafe/熔断/超时）。
+### 缓存统一经 `ICacheClient`（抽象在 `ruoc.common.cache`，实现在 `ruoc.admin.config.impl`）：对象缓存（`GetAsync<T>` / `SetAsync<T>`，承载登录态、验证码、SSE 票据）由宿主组合 FusionCache 提供 L1 + 可选 L2 与 FailSafe/熔断/超时；命令级操作（计数、集合、监控）走 Redis 或内存实现。Redis 可用时走 `RedisCacheClient` 并挂载 FusionCache L2；未配置 `cache:redisurl` 或连接失败时自动退化为 `MemoryCacheClient`，FusionCache 仅用本地 L1。`ruoc.sys` 只依赖 `ICacheClient`，不直接依赖 FusionCache。
 
 ### todo
 

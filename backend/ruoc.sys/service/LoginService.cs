@@ -15,7 +15,6 @@ using ruoc.sys.entity;
 using ruoc.sys.entity.db;
 using ruoc.sys.util;
 using ruoc.sys.vo;
-using ZiggyCreatures.Caching.Fusion;
 using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.sys.service;
@@ -27,7 +26,6 @@ public class LoginService(
 	IHttpContextAccessor httpCtxAccessor,
 	CaptchaProperties captchaProperties,
 	PasswordProperties passwordProperties,
-	IFusionCache cache,
 	ICacheClient cacheClient,
 	SysClientService sysClientService,
 	SysLoginInfoService loginInfoService) : ILoginService
@@ -114,7 +112,7 @@ public class LoginService(
 			var client = await sysClientService.QueryByClientId(loginBody.clientId);
 			FillLoginInfo(loginUser, loginBody.clientId, client?.DeviceType);
 			var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
-			await cache.SetAsync(cachekey, loginUser, x => x.SetDuration(TokenExpire));
+			await cacheClient.SetAsync(cachekey, loginUser, TokenExpire);
 			// 记录到在线会话集合，并把用户状态缓存为正常
 			await cacheClient.SAddAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
 			await cacheClient.SetAsync(GlobalConstants.USER_STATUS_KEY + dbuser.UserId, "1", UserStatusCacheSeconds);
@@ -258,7 +256,7 @@ public class LoginService(
 
 		//从本地cache里拿
 		var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
-		var getrsp = await cache.GetOrDefaultAsync<LoginUser>(cachekey);
+		var getrsp = await cacheClient.GetAsync<LoginUser>(cachekey);
 		return getrsp;
 	}
 
@@ -307,7 +305,7 @@ public class LoginService(
 			token = token.AsSpan(7).ToString();
 		}
 
-		var loginUser = await cache.GetOrDefaultAsync<LoginUser>(GlobalConstants.USER_TOKEN_KEY + token);
+		var loginUser = await cacheClient.GetAsync<LoginUser>(GlobalConstants.USER_TOKEN_KEY + token);
 		if (loginUser == null)
 		{
 			return null;
@@ -358,7 +356,7 @@ public class LoginService(
 		if (!active && loginUser.Token.IsNotNullOrWhiteSpace())
 		{
 			// 账号已停用/删除：清理缓存中的 token 与在线会话索引
-			await cache.RemoveAsync(GlobalConstants.USER_TOKEN_KEY + loginUser.Token);
+			await cacheClient.DelAsync(GlobalConstants.USER_TOKEN_KEY + loginUser.Token);
 			await cacheClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, loginUser.Token);
 		}
 
@@ -380,8 +378,8 @@ public class LoginService(
 		var ticket = Guid.NewGuid().ToString("N");
 		// 票据值保存 userId 与当前登录 token：SSE 连接以 token 作为连接标识，
 		// 这样在线用户强退（KickOff(userId, token)）仍能精确匹配到该 SSE 连接
-		await cache.SetAsync(GlobalConstants.SSE_TICKET_KEY + ticket, $"{userId}|{loginUser.Token}",
-			options => options.SetDuration(SseTicketExpire));
+		await cacheClient.SetAsync(GlobalConstants.SSE_TICKET_KEY + ticket, $"{userId}|{loginUser.Token}",
+			SseTicketExpire);
 		return ticket;
 	}
 
@@ -397,7 +395,7 @@ public class LoginService(
 			return null;
 		}
 
-		var raw = await cache.GetOrDefaultAsync<string>(GlobalConstants.SSE_TICKET_KEY + ticket);
+		var raw = await cacheClient.GetAsync<string>(GlobalConstants.SSE_TICKET_KEY + ticket);
 		if (raw.IsNullOrWhiteSpace())
 		{
 			return null;
@@ -430,8 +428,8 @@ public class LoginService(
 	private async Task ValidateCaptcha(string username, string code, string uuid)
 	{
 		var verifyKey = GlobalConstants.CAPTCHA_CODE_KEY + uuid;
-		var captcha = await cache.GetOrDefaultAsync<string>(verifyKey);
-		await cache.RemoveAsync(verifyKey);
+		var captcha = await cacheClient.GetAsync<string>(verifyKey);
+		await cacheClient.DelAsync(verifyKey);
 		if (captcha.IsNullOrWhiteSpace())
 			throw new CaptchaExpireException();
 		// 图片里只有大写字母和数字，用户小写输入也给过
@@ -549,7 +547,7 @@ public class LoginService(
 
 			var token = lu.Token;
 			var cachekey = GlobalConstants.USER_TOKEN_KEY + token;
-			await cache.RemoveAsync(cachekey);
+			await cacheClient.DelAsync(cachekey);
 			await cacheClient.SRemAsync(GlobalConstants.ONLINE_TOKEN_SET_KEY, token);
 		}
 		catch (Exception)
