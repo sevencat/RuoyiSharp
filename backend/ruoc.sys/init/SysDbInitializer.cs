@@ -49,6 +49,8 @@ public static class SysDbInitializer
 	{
 		ArgumentNullException.ThrowIfNull(fsql);
 
+		Log.Info("开始检查数据库初始化状态，数据库类型：{0}", fsql.Ado.DataType);
+
 		if (HasData(fsql))
 		{
 			Log.Info("数据库已有数据，跳过初始化");
@@ -104,7 +106,7 @@ public static class SysDbInitializer
 		Log.Info("RuoYi 基础数据初始化完成");
 		Log.Info("======================================================");
 		Log.Info(" 超级管理员账号：{0}", SysSeedData.AdminUserName);
-		Log.Info(" 初始密码：{0}（请首次登录后立即修改）", SysSeedData.AdminPlainPassword);
+		Log.Info(" 管理员初始密码：{0}（请首次登录后立即修改）", SysSeedData.AdminPlainPassword);
 		Log.Info("======================================================");
 	}
 
@@ -292,9 +294,12 @@ public static class SysDbInitializer
 	/// </remarks>
 	private static void Insert<T>(IFreeSql fsql, IEnumerable<T> rows) where T : class
 	{
-		foreach (var row in rows)
+		var list = rows as IList<T> ?? rows.ToList();
+		foreach (var row in list)
 		{
 			fsql.Insert(row).ExecuteAffrows();
 		}
+
+		Log.Info("已写入 {0}：{1} 条", typeof(T).Name, list.Count);
 	}
 }

@@ -3,6 +3,7 @@ using SharpBoot.Attributes;
 using FreeRedis;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Configuration;
 using sevencat.common;
 using ruoc.common.cache;
 using ruoc.config.impl;

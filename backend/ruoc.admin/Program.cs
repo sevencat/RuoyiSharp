@@ -2,6 +2,7 @@ using System.Text;
 using dotenv.net;
 using NLog.Extensions.Logging;
 using ruoc.common;
+using ruoc.config;
 using ruoc.sys;
 using ruoc.sys.init;
 using SharpBoot.Configuration.Microsoft;
@@ -27,7 +28,8 @@ public class Program
 				.ScanAssemblies(
 					typeof(Program).Assembly,
 					typeof(CommonModule).Assembly,
-					typeof(SysModule).Assembly)
+					typeof(SysModule).Assembly,
+					typeof(ConfigModule).Assembly)
 				// [Value("${...}")] 的取值来源就是这里注入的 Microsoft 配置
 				.UseConfiguration(config.AsSharpBootView())));
 

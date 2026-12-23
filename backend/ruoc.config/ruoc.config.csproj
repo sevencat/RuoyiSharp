@@ -1,0 +1,28 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <ProjectReference Include="..\ruoc.common\ruoc.common.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- 基础设施实现集中在 ruoc.config：以下 NuGet 依赖仅隔离编译期引用，运行时资产仍需随宿主发布 -->
+        <PackageReference Include="FreeRedis" Version="1.5.5" PrivateAssets="compile" />
+        <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" PrivateAssets="compile" />
+        <PackageReference Include="Mapster" Version="10.0.16" PrivateAssets="compile" />
+        <PackageReference Include="Sevencat.Captcha" Version="1.0.0" PrivateAssets="compile" />
+        <PackageReference Include="Sevencat.ImageFacade.SdcbSimdCodecsAio" Version="0.8.0" PrivateAssets="compile" />
+        <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" PrivateAssets="compile" />
+        <PackageReference Include="MiniExcel" Version="2.0.1" PrivateAssets="compile" />
+    </ItemGroup>
+
+</Project>

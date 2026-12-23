@@ -10,7 +10,7 @@ using SharpBoot.Attributes;
 namespace ruoc.config.impl;
 
 /// <summary>
-/// 基于 MiniExcel 的 Excel 导入导出实现（MiniExcel 依赖仅存在于宿主 admin）。
+/// 基于 MiniExcel 的 Excel 导入导出实现（MiniExcel 依赖仅存在于 ruoc.config）。
 /// </summary>
 /// <remarks>
 /// <para>列映射由本类根据 <c>ruoc.common.excel.attr</c> 下的自定义特性完成：</para>

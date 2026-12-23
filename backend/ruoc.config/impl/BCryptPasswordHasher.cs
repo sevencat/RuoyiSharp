@@ -5,7 +5,7 @@ using BC = BCrypt.Net.BCrypt;
 namespace ruoc.config.impl;
 
 /// <summary>
-/// 基于 BCrypt.Net-Next 的密码哈希实现（BCrypt 依赖仅存在于宿主 admin）
+/// 基于 BCrypt.Net-Next 的密码哈希实现（BCrypt 依赖仅存在于 ruoc.config）
 /// </summary>
 [Component]
 public class BCryptPasswordHasher : IPasswordHasher
