@@ -2,9 +2,9 @@ namespace ruoc.common.cache;
 
 /// <summary>
 /// 缓存客户端抽象：封装登录态、在线会话、状态缓存等使用的键值、对象与集合操作。
-/// 宿主层（ruoc.admin）统一使用 FusionCache 实现：所有读写共享同一 key 空间，
-/// 有 Redis 时挂载 L2 分布式缓存，无 Redis 时仅使用 L1 内存缓存；字符串与对象缓存均可走 L1/L2 与 FailSafe。
-/// 本抽象放在 common，避免底层公共库直接依赖具体缓存实现（FreeRedis / FusionCache）。
+/// 所有读写共享同一 key 空间；宿主层统一装配具体实现，有 Redis 时使用分布式二级缓存，
+/// 无 Redis 时退化为进程内内存缓存，并支持 L1/L2 容错。
+/// 本抽象放在 common，避免公共库直接依赖具体缓存实现。
 /// </summary>
 public interface ICacheClient
 {
@@ -24,7 +24,7 @@ public interface ICacheClient
 	Task SetAsync(string key, string value, int expireSeconds = -1);
 
 	/// <summary>
-	/// 读取对象缓存（与字符串缓存共享同一 key 空间，由 FusionCache 提供 L1/L2 与 FailSafe）
+	/// 读取对象缓存（与字符串缓存共享同一 key 空间，由宿主缓存实现提供 L1/L2 与容错）
 	/// </summary>
 	/// <typeparam name="T">对象类型</typeparam>
 	/// <param name="key">缓存 key</param>
@@ -32,7 +32,7 @@ public interface ICacheClient
 	Task<T> GetAsync<T>(string key);
 
 	/// <summary>
-	/// 写入对象缓存（与字符串缓存共享同一 key 空间，由 FusionCache 提供 L1/L2 与 FailSafe）
+	/// 写入对象缓存（与字符串缓存共享同一 key 空间，由宿主缓存实现提供 L1/L2 与容错）
 	/// </summary>
 	/// <typeparam name="T">对象类型</typeparam>
 	/// <param name="key">缓存 key</param>
@@ -41,11 +41,12 @@ public interface ICacheClient
 	Task SetAsync<T>(string key, T value, TimeSpan? duration = null);
 
 	/// <summary>
-	/// 累加计数（单实例内串行，跨实例非严格原子）
+	/// 累加计数（单实例内串行，跨实例非严格原子）；指定 <paramref name="expire"/> 时在累加写入时同步设置过期时间
 	/// </summary>
 	/// <param name="key">缓存 key</param>
+	/// <param name="expire">过期时长；为 null 或非正数时不过期</param>
 	/// <returns>累加后的值</returns>
-	Task<long> IncrAsync(string key);
+	Task<long> IncrAsync(string key, TimeSpan? expire = null);
 
 	/// <summary>
 	/// 设置 key 过期时间

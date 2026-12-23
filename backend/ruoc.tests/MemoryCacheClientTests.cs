@@ -51,6 +51,14 @@ public class MemoryCacheClientTests
 		await Task.Delay(250);
 		Assert.Null(await client.GetAsync(key));
 		Assert.Equal(1, await client.IncrAsync(key));
+
+		// 累加同时设置过期时间（登录失败计数使用该重载，避免单独 Expire 的并发覆盖）
+		const string ttlKey = "cnt-ttl";
+		Assert.Equal(1, await client.IncrAsync(ttlKey, TimeSpan.FromMilliseconds(100)));
+		Assert.Equal(2, await client.IncrAsync(ttlKey, TimeSpan.FromMilliseconds(100)));
+		Assert.Equal("2", await client.GetAsync(ttlKey));
+		await Task.Delay(250);
+		Assert.Null(await client.GetAsync(ttlKey));
 	}
 
 	[Fact]

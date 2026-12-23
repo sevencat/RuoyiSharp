@@ -25,7 +25,8 @@
 
     <ItemGroup>
         <PackageReference Include="dotenv.net" Version="4.2.0" />
-        <PackageReference Include="FreeRedis" Version="1.5.5" />
+        <!-- 缓存实现集中在 ruoc.admin：FreeRedis 仅在此处直接引用，不向其它项目传递 NuGet 依赖 -->
+        <PackageReference Include="FreeRedis" Version="1.5.5" PrivateAssets="all" />
         <PackageReference Include="FreeSql.Provider.MySqlConnector" Version="3.5.312" />
         <PackageReference Include="FreeSql.Provider.PostgreSQL" Version="3.5.312" />
         <PackageReference Include="FreeSql.Provider.Sqlite" Version="3.5.312" />
@@ -43,7 +44,8 @@
         <PackageReference Include="sevencat.common" Version="1.1.0" />
         <PackageReference Include="Sevencat.SharpBoot.Host" Version="0.2.1" />
         <!-- 验证码实现见 ruoc.common（Sevencat.Captcha + ImageFacade 后端），此处靠项目引用传递 -->
-        <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" />
+        <!-- 缓存实现集中在 ruoc.admin：FusionCache 仅在此处直接引用，不向其它项目传递 NuGet 依赖 -->
+        <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" PrivateAssets="all" />
     </ItemGroup>
 
     <ItemGroup>

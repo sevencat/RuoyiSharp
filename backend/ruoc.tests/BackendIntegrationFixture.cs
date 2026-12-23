@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using FreeRedis;
 using FreeSql;
 using Microsoft.Extensions.Configuration;
 using MapsterMapper;
@@ -125,7 +124,7 @@ public sealed class BackendIntegrationFixture : IDisposable
 		Fsql.UseJsonMap();
 		FSqlAop.SetupFreesql(Fsql);
 
-		// 与运行时一致：走 CacheConfig 统一装配（对象缓存 FusionCache + 命令级 Redis/内存），Redis 不可用时自动退化
+		// 与运行时一致：走 CacheConfig 统一装配缓存客户端（有 Redis 挂 L2，不可用时自动退化内存）
 		var cacheConfig = new ConfigurationBuilder()
 			.AddInMemoryCollection(new Dictionary<string, string>
 			{

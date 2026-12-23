@@ -161,16 +161,14 @@ public class LoginService(
 	}
 
 	/// <summary>
-	/// 原子累加账号的密码错误次数并刷新过期时间
+	/// 累加账号的密码错误次数并刷新过期时间
 	/// </summary>
 	/// <param name="userName">登录账号</param>
 	/// <returns>累加后的错误次数</returns>
 	private async Task<int> IncrementPasswordErrorCount(string userName)
 	{
-		var key = BuildPasswordErrorKey(userName);
-		var count = await cacheClient.IncrAsync(key);
 		// 每次失败刷新过期时间，避免长期无动作的账号永远保留计数
-		await cacheClient.ExpireAsync(key, PasswordErrorExpire);
+		var count = await cacheClient.IncrAsync(BuildPasswordErrorKey(userName), PasswordErrorExpire);
 		return (int)count;
 	}
 

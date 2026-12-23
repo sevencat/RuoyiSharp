@@ -36,7 +36,7 @@ pnpm dev                  # http://localhost:9000
 
 - 后端配置来自 `backend/ruoc.admin/appsettings.json` 与 `.env`（`.env` 不入库，可参考 `.env.example`）。
 - 默认使用 SQLite；切换 MySQL 时把 `db:type` 改为 `mysql` 并配置 `db:url`；切换 PostgreSQL 时改为 `pgsql` 并配置 `db:url`（支持 `postgresql://user:pass@host:port/db` URI 或 `Host=...;Database=...` 形式，库名省略时默认 `ruoc`）。
-- Redis 通过 `cache:redisurl` 配置，用于 FusionCache 二级缓存、在线会话与密码错误计数；未配置或连接失败时自动退化为进程内内存缓存（重启后丢失、多实例不共享）。
+- Redis 通过 `cache:redisurl` 配置，作为缓存的二级存储（在线会话、密码错误计数等跨实例共享）；未配置或连接失败时自动退化为进程内内存缓存（重启后丢失、多实例不共享）。
 - 文件上传通过 `oss:root` 指定存储根目录，`oss:url` 指定访问前缀（默认同源 `/upload`）。
 
 ## 构建检查

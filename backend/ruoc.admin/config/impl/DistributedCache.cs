@@ -200,7 +200,7 @@ public class DistributedCache : IDistributedCache
 			throw new ArgumentNullException(nameof(key));
 		}
 
-		_redisClient.Del(key.Split('|'));
+		_redisClient.Del(new[] { key });
 		// TODO: Error handling
 	}
 
@@ -211,7 +211,7 @@ public class DistributedCache : IDistributedCache
 			throw new ArgumentNullException(nameof(key));
 		}
 
-		await _redisClient.DelAsync(key.Split('|'));
+		await _redisClient.DelAsync(new[] { key });
 		// TODO: Error handling
 	}
 

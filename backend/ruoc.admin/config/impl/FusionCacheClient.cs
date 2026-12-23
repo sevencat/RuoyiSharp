@@ -77,7 +77,13 @@ public class FusionCacheClient : ICacheClient
 			return default;
 		}
 
-		return await _cache.GetOrDefaultAsync<T>(key);
+		var value = await _cache.GetOrDefaultAsync<T>(key);
+		if (value is null)
+		{
+			_knownKeys.TryRemove(key, out _);
+		}
+
+		return value;
 	}
 
 	public async Task SetAsync<T>(string key, T value, TimeSpan? duration = null)
@@ -96,7 +102,7 @@ public class FusionCacheClient : ICacheClient
 		await SetCoreAsync(key, value, duration);
 	}
 
-	public async Task<long> IncrAsync(string key)
+	public async Task<long> IncrAsync(string key, TimeSpan? expire = null)
 	{
 		if (key == null)
 		{
@@ -110,7 +116,8 @@ public class FusionCacheClient : ICacheClient
 			var raw = await _cache.GetOrDefaultAsync<string>(key);
 			var current = long.TryParse(raw, out var parsed) ? parsed : 0L;
 			var next = current + 1;
-			await SetCoreAsync(key, next.ToString(), null);
+			// 累加与过期设置放在同一次写入中，避免并发时 ExpireAsync 读旧值覆盖新计数
+			await SetCoreAsync(key, next.ToString(), expire);
 			return next;
 		}
 		finally
@@ -180,7 +187,13 @@ public class FusionCacheClient : ICacheClient
 		}
 
 		var members = await _cache.GetOrDefaultAsync<string[]>(key);
-		return members != null && Array.IndexOf(members, member) >= 0;
+		if (members == null)
+		{
+			_knownKeys.TryRemove(key, out _);
+			return false;
+		}
+
+		return Array.IndexOf(members, member) >= 0;
 	}
 
 	public async Task<long> SAddAsync(string key, params string[] members)
@@ -194,20 +207,30 @@ public class FusionCacheClient : ICacheClient
 		await gate.WaitAsync();
 		try
 		{
-			var existing = await _cache.GetOrDefaultAsync<string[]>(key) ?? Array.Empty<string>();
-			var seen = new HashSet<string>(existing, StringComparer.Ordinal);
-			var result = new List<string>(existing.Length + members.Length);
-			result.AddRange(existing);
+			var existing = await _cache.GetOrDefaultAsync<string[]>(key);
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+			var result = new List<string>((existing?.Length ?? 0) + members.Length);
+			if (existing != null)
+			{
+				foreach (var member in existing)
+				{
+					if (member != null && seen.Add(member))
+					{
+						result.Add(member);
+					}
+				}
+			}
 
+			long added = 0;
 			foreach (var member in members)
 			{
 				if (member != null && seen.Add(member))
 				{
 					result.Add(member);
+					added++;
 				}
 			}
 
-			var added = result.Count - existing.Length;
 			if (added > 0)
 			{
 				await SetCoreAsync(key, result.ToArray(), null);
@@ -281,7 +304,14 @@ public class FusionCacheClient : ICacheClient
 			return Array.Empty<string>();
 		}
 
-		return await _cache.GetOrDefaultAsync<string[]>(key) ?? Array.Empty<string>();
+		var members = await _cache.GetOrDefaultAsync<string[]>(key);
+		if (members == null)
+		{
+			_knownKeys.TryRemove(key, out _);
+			return Array.Empty<string>();
+		}
+
+		return members;
 	}
 
 	public string Info(string section = null)

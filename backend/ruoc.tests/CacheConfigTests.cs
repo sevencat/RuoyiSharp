@@ -66,7 +66,7 @@ public class CacheConfigTests
 		await client.SetAsync(objKey, payload, TimeSpan.FromMinutes(1));
 		Assert.Equal("admin", (await client.GetAsync<Dictionary<string, string>>(objKey))?["user"]);
 
-		// 登出/踢出时调用 DelAsync，必须同时清掉 FusionCache 对象缓存（含 L1）
+		// 登出/踢出时调用 DelAsync，必须同时清掉对象缓存（含 L1）
 		await client.DelAsync(objKey);
 		Assert.Null(await client.GetAsync<Dictionary<string, string>>(objKey));
 
@@ -75,7 +75,7 @@ public class CacheConfigTests
 		await client.SetAsync(ticketKey, "1|token", TimeSpan.FromMinutes(2));
 		Assert.Equal("1|token", await client.GetAsync<string>(ticketKey));
 
-		// 字符串缓存与对象缓存统一走 FusionCache，共享同一 key 空间且可互相读取
+		// 字符串缓存与对象缓存共享同一 key 空间且可互相读取
 		const string cmdKey = "test:cmd:status";
 		await client.SetAsync(cmdKey, "1", 60);
 		Assert.Equal("1", await client.GetAsync(cmdKey));
@@ -103,11 +103,10 @@ public class CacheConfigTests
 		await writer.ClearAsync();
 
 		const string key = "test:l2:login";
-		var redis = ((RedisCacheClient)writer).Client;
 		await writer.SetAsync(key, new Dictionary<string, string> { ["user"] = "admin" }, TimeSpan.FromMinutes(1));
 
-		// 写入对象缓存后 Redis 中应出现 FusionCache 的 L2 条目（v2: 前缀）
-		Assert.Equal(1, redis.DbSize());
+		// 写入对象缓存后 Redis 中应出现 L2 条目（v2: 前缀）
+		Assert.Equal(1, writer.DbSize());
 
 		// reader 拥有独立的 L1 MemoryCache，只有从 Redis L2 才能读到该对象
 		var loaded = await reader.GetAsync<Dictionary<string, string>>(key);
@@ -115,6 +114,6 @@ public class CacheConfigTests
 
 		// 一侧删除后，Redis L2 中的对象应被清除（注：未配 Backplane 时其它实例的 L1 不会自动失效）
 		await writer.DelAsync(key);
-		Assert.Equal(0, redis.DbSize());
+		Assert.Equal(0, writer.DbSize());
 	}
 }
