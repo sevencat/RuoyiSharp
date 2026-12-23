@@ -4,6 +4,10 @@
         <TargetFramework>net10.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>disable</Nullable>
+        <PackageId>Sevencat.Ruoc.Config</PackageId>
+        <Version>0.1.0</Version>
+        <Authors>Sevencat</Authors>
+        <Description>RuoyiSharp 基础设施配置库：缓存、验证码、图片、ID 生成、映射、密码哈希与 Excel 等实现。</Description>
     </PropertyGroup>
 
     <ItemGroup>
