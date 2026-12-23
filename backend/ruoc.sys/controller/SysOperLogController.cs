@@ -19,7 +19,8 @@ namespace ruoc.sys.controller;
 [Route("/api/monitor/operlog")]
 public class SysOperLogController(
 	SysOperLogService operLogService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 操作日志导出使用的 sheet 名
@@ -52,7 +53,7 @@ public class SysOperLogController(
 		var list = await operLogService.SelectOperLogList(bo);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat 的转换器（businessType 的 sys_oper_type、status 的 sys_common_status 等）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

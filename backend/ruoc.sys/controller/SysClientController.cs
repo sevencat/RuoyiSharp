@@ -21,7 +21,8 @@ namespace ruoc.sys.controller;
 [Route("/api/system/client")]
 public class SysClientController(
 	SysClientService clientService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 客户端导出使用的 sheet 名
@@ -54,7 +55,7 @@ public class SysClientController(
 		var list = await clientService.SelectClientList(client);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat 的转换器（status 的 0=正常,1=停用）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

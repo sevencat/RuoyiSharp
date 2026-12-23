@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.constant;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -20,7 +20,7 @@ namespace ruoc.sys.service;
 /// （<c>[DataScope]</c> + FreeSql GlobalFilter）支撑，C# 端查询本身已自动附加数据范围条件。
 /// </remarks>
 [Component]
-public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService loginService,
+public partial class SysRoleService(IFreeSql fsql, IObjectMapper mapper, LoginService loginService,
 	SysUserOnlineService onlineService)
 {
 	/// <summary>

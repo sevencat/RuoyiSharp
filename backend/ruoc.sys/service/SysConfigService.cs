@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.constant;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -21,7 +21,7 @@ namespace ruoc.sys.service;
 /// <c>resetConfigCache</c> 也退化为空实现。
 /// </remarks>
 [Component]
-public class SysConfigService(IFreeSql fsql, IMapper mapper, LoginService loginService)
+public class SysConfigService(IFreeSql fsql, IObjectMapper mapper, LoginService loginService)
 {
 	/// <summary>
 	/// 分页查询参数配置列表（对应 Java 的 <c>selectPageConfigList</c>）

@@ -9,7 +9,6 @@ using ruoc.sys.entity.db;
 using ruoc.sys.init;
 using ruoc.sys.vo;
 using Xunit;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.tests;
 
@@ -241,7 +240,7 @@ public class BackendIntegrationTests(BackendIntegrationFixture fixture)
 
 		fixture.SetToken(null);
 		const string newPassword = "New#2026!zX";
-		Assert.Equal(1, await fixture.UserService.ResetUserPwd(userId, BC.HashPassword(newPassword)));
+		Assert.Equal(1, await fixture.UserService.ResetUserPwd(userId, fixture.PasswordHasher.HashPassword(newPassword)));
 
 		fixture.SetToken(oldToken);
 		Assert.Null(await fixture.LoginService.GetLoginUser());

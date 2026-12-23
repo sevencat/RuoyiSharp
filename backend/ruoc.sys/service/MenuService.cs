@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.constant;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -22,7 +22,7 @@ namespace ruoc.sys.service;
 /// <c>selectMenuListByUserId</c> 等权限查询入口属于其他模块调用方，本项目暂无调用方，未实现。
 /// </remarks>
 [Component]
-public class MenuService(IFreeSql fsql, IMapper mapper, LoginService loginService,
+public class MenuService(IFreeSql fsql, IObjectMapper mapper, LoginService loginService,
 	SysUserOnlineService onlineService)
 {
 	/// <summary>

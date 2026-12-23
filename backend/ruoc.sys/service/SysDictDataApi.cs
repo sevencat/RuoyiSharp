@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -23,7 +23,7 @@ namespace ruoc.sys.service;
 /// C# 端暂无该缓存，改为按需查询数据库；相应地 <c>@CachePut</c> / <c>CacheUtils.evict</c> 均无需实现。
 /// </remarks>
 [Component]
-public class SysDictDataApi(IFreeSql fsql, IMapper mapper)
+public class SysDictDataApi(IFreeSql fsql, IObjectMapper mapper)
 	: ISysDictDataApi
 {
 	/// <summary>

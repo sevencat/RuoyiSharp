@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Mvc;
-using MiniExcelLibs;
 using sevencat.common;
 using sevencat.common.entity;
 using ruoc.common.entity;
@@ -20,7 +19,8 @@ namespace ruoc.demo.controller;
 [ApiController]
 [Route("/api/demo/demo")]
 public class TestDemoController(
-	TestDemoService testDemoService)
+	TestDemoService testDemoService,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 测试单表导出使用的 sheet 名
@@ -75,12 +75,11 @@ public class TestDemoController(
 			return R.Fail("导入文件不能为空");
 		}
 
-		// MiniExcel 读取需要可随机访问的流，先整体拷进内存
+		// Excel 读取需要可随机访问的流，先整体拷进内存
 		using var stream = new MemoryStream();
 		await file.CopyToAsync(stream);
 		stream.Position = 0;
-		// MiniExcel 1.46 泛型 Query 用 hasHeader 指定首行为标题行
-		var list = MiniExcel.Query<TestDemoImportVo>(stream, hasHeader: true).ToList();
+		var list = await excelService.ImportAsync<TestDemoImportVo>(stream);
 
 		return R.Ok(await testDemoService.ImportAsync(list));
 	}
@@ -96,7 +95,7 @@ public class TestDemoController(
 	public async Task Export([FromQuery] TestDemoBo bo)
 	{
 		var list = await testDemoService.QueryListAsync(bo);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

@@ -1,16 +1,16 @@
-using MapsterMapper;
+using ruoc.common.mapping;
 using Microsoft.AspNetCore.Mvc;
 using sevencat.common;
 using sevencat.common.entity;
 using ruoc.common.db.datapermission;
 using ruoc.common.enums;
 using ruoc.common.log.attr;
+using ruoc.common.security;
 using ruoc.common.util;
 using ruoc.sys.bo;
 using ruoc.sys.service;
 using ruoc.sys.validation;
 using ruoc.sys.vo;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.sys.controller;
 
@@ -20,7 +20,8 @@ namespace ruoc.sys.controller;
 // Java 原注解 @Validated：C# 端无等价校验管线，需自行校验
 [ApiController]
 [Route("/api/system/user/profile")]
-public class SysProfileController(SysUserService userService, LoginService loginService, IMapper mapper)
+public class SysProfileController(SysUserService userService, LoginService loginService, IObjectMapper mapper,
+	IPasswordHasher passwordHasher)
 {
 	/// <summary>
 	/// 获取当前登录用户的个人中心信息。
@@ -134,19 +135,19 @@ public class SysProfileController(SysUserService userService, LoginService login
 			return R.Fail("修改密码失败，用户不存在");
 		}
 
-		if (!BC.Verify(bo.OldPassword, password))
+		if (!passwordHasher.VerifyPassword(bo.OldPassword, password))
 		{
 			return R.Fail("修改密码失败，旧密码错误");
 		}
 
-		if (BC.Verify(bo.NewPassword, password))
+		if (passwordHasher.VerifyPassword(bo.NewPassword, password))
 		{
 			return R.Fail("新密码不能与旧密码相同");
 		}
 
 		// 对应 Java 的 DataPermissionHelper.ignore(...)
 		var rows = await DataPermissionHelper.IgnoreAsync(
-			() => userService.ResetUserPwd(userId, BC.HashPassword(bo.NewPassword)));
+			() => userService.ResetUserPwd(userId, passwordHasher.HashPassword(bo.NewPassword)));
 		if (rows > 0)
 		{
 			return R.Ok();

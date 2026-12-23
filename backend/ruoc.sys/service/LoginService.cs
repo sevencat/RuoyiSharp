@@ -1,5 +1,5 @@
 using SharpBoot.Attributes;
-using MapsterMapper;
+using ruoc.common.mapping;
 using Microsoft.AspNetCore.Http;
 using sevencat.common;
 using ruoc.common.cache;
@@ -15,20 +15,20 @@ using ruoc.sys.entity;
 using ruoc.sys.entity.db;
 using ruoc.sys.util;
 using ruoc.sys.vo;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.sys.service;
 
 [Component]
 public class LoginService(
-	IMapper mapper,
+	IObjectMapper mapper,
 	IFreeSql fsql,
 	IHttpContextAccessor httpCtxAccessor,
 	CaptchaProperties captchaProperties,
 	PasswordProperties passwordProperties,
 	ICacheClient cacheClient,
 	SysClientService sysClientService,
-	SysLoginInfoService loginInfoService) : ILoginService
+	SysLoginInfoService loginInfoService,
+	IPasswordHasher passwordHasher) : ILoginService
 {
 	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();
 
@@ -94,7 +94,7 @@ public class LoginService(
 				throw new UserException("user.password.retry.limit.exceed", passwordProperties.MaxRetryCount);
 			}
 
-			if (!BC.Verify(pwd, dbuser.Password))
+			if (!passwordHasher.VerifyPassword(pwd, dbuser.Password))
 			{
 				// 密码错误：通过统一缓存客户端累加计数并刷新过期时间后抛出「密码不正确」
 				var current = await IncrementPasswordErrorCount(username);

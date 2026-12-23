@@ -32,9 +32,13 @@
         <PackageReference Include="FreeSql.Provider.Sqlite" Version="3.5.312" />
         <PackageReference Include="FreeSql.Repository" Version="3.5.312" />
         <PackageReference Include="Npgsql" Version="10.0.3" />
-        <PackageReference Include="Mapster" Version="10.0.16" />
+        <!-- 映射实现集中在 ruoc.admin：Mapster 仅在此处直接引用，不向其它项目传递 NuGet 依赖 -->
+        <PackageReference Include="Mapster" Version="10.0.16" PrivateAssets="all" />
+        <!-- 密码哈希实现集中在 ruoc.admin：BCrypt.Net-Next 仅在此处直接引用，不向其它项目传递 NuGet 依赖 -->
+        <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" PrivateAssets="all" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
-        <PackageReference Include="MiniExcel" Version="2.0.1" />
+        <!-- Excel 实现在 ruoc.admin：MiniExcel 仅在此处直接引用，不向其它项目传递 NuGet 依赖 -->
+        <PackageReference Include="MiniExcel" Version="2.0.1" PrivateAssets="all" />
           <PackageReference Include="MySqlConnector" Version="3.0.0" />
         <PackageReference Include="NLog" Version="6.2.0" />
         <PackageReference Include="NLog.Extensions.Logging" Version="6.2.0" />
@@ -43,7 +47,9 @@
         <PackageReference Include="Sevencat.SharpBoot" Version="0.2.1" />
         <PackageReference Include="sevencat.common" Version="1.1.0" />
         <PackageReference Include="Sevencat.SharpBoot.Host" Version="0.2.1" />
-        <!-- 验证码实现见 ruoc.common（Sevencat.Captcha + ImageFacade 后端），此处靠项目引用传递 -->
+        <!-- 验证码实现集中在 ruoc.admin：CaptchaSharp（图像层基于 Sevencat.ImageFacade，后端用 SdcbSimdCodecsAio：纯托管、无原生依赖），不向其它项目传递 NuGet 依赖 -->
+        <PackageReference Include="Sevencat.Captcha" Version="1.0.0" PrivateAssets="all" />
+        <PackageReference Include="Sevencat.ImageFacade.SdcbSimdCodecsAio" Version="0.8.0" PrivateAssets="all" />
         <!-- 缓存实现集中在 ruoc.admin：FusionCache 仅在此处直接引用，不向其它项目传递 NuGet 依赖 -->
         <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" PrivateAssets="all" />
     </ItemGroup>

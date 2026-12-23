@@ -25,7 +25,8 @@ namespace ruoc.sys.controller;
 public class SysPostController(
 	SysPostService postService,
 	SysDeptService deptService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 岗位导出使用的 sheet 名
@@ -58,7 +59,7 @@ public class SysPostController(
 		var list = await postService.SelectPostList(post);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat 的转换器（status 的 sys_normal_disable）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

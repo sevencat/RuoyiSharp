@@ -1,7 +1,7 @@
 using System.Net.Sockets;
 using FreeSql;
 using Microsoft.Extensions.Configuration;
-using MapsterMapper;
+using ruoc.common.mapping;
 using Npgsql;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
@@ -24,7 +24,6 @@ using ruoc.sys.init;
 using ruoc.sys.service;
 using ruoc.sys.vo;
 using Xunit;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.tests;
 
@@ -76,7 +75,8 @@ public sealed class BackendIntegrationFixture : IDisposable
 	public DataType DatabaseKind { get; }
 	public IFreeSql Fsql { get; }
 	public ICacheClient CacheClient { get; }
-	public IMapper Mapper { get; }
+	public IObjectMapper Mapper { get; }
+	public IPasswordHasher PasswordHasher { get; } = new BCryptPasswordHasher();
 	public CaptchaProperties CaptchaProperties { get; } = new() { Enabled = false };
 	public PasswordProperties PasswordProperties { get; } = new() { MaxRetryCount = 5 };
 	public IHttpContextAccessor HttpContextAccessor { get; } = new HttpContextAccessor();
@@ -136,13 +136,13 @@ public sealed class BackendIntegrationFixture : IDisposable
 
 		CacheClient.ClearAsync().GetAwaiter().GetResult();
 
-		Mapper = new Mapper();
+		Mapper = new MapperConfig().CreateMapper();
 
 		var sseManager = new SseManager();
 		var clientService = new SysClientService(Fsql, Mapper);
 		var loginInfoService = new SysLoginInfoService(Fsql, Mapper, HttpContextAccessor, clientService);
 		LoginService = new LoginService(Mapper, Fsql, HttpContextAccessor, CaptchaProperties, PasswordProperties,
-			CacheClient, clientService, loginInfoService);
+			CacheClient, clientService, loginInfoService, PasswordHasher);
 		OnlineService = new SysUserOnlineService(CacheClient, LoginService, sseManager);
 		var deptService = new SysDeptService(Fsql, Mapper, LoginService);
 		RoleService = new SysRoleService(Fsql, Mapper, LoginService, OnlineService);
@@ -150,7 +150,7 @@ public sealed class BackendIntegrationFixture : IDisposable
 		var dictDataApi = new SysDictDataApi(Fsql, Mapper);
 		var dictConverter = new ExcelDictFormatConverter(dictDataApi);
 		UserService = new SysUserService(Fsql, Mapper, LoginService, OnlineService, deptService, RoleService,
-			configService, dictConverter);
+			configService, dictConverter, PasswordHasher);
 
 		// 业务代码通过 IocFactory 静态解析 IIdGen / ILoginService / IDataScopeService
 		// 必须在任何数据库审计/雪花ID操作之前完成初始化
@@ -198,7 +198,7 @@ public sealed class BackendIntegrationFixture : IDisposable
 			UserName = userName,
 			NickName = "IT_" + userName,
 			DeptId = SystemConstants.DEFAULT_DEPT_ID,
-			Password = BC.HashPassword(password),
+			Password = PasswordHasher.HashPassword(password),
 			Status = SystemConstants.NORMAL,
 			RoleIds = roleIds ?? [],
 			PostIds = postIds ?? []

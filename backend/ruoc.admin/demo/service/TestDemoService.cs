@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -22,7 +22,7 @@ namespace ruoc.demo.service;
 /// 改为查询后按 <c>CreateBy</c> / <c>UpdateBy</c> 手工回填。
 /// </remarks>
 [Component]
-public class TestDemoService(IFreeSql fsql, IMapper mapper)
+public class TestDemoService(IFreeSql fsql, IObjectMapper mapper)
 {
 	/// <summary>
 	/// 删除标志（0代表存在 1代表删除），对应 Java 实体字段上的 <c>@TableLogic</c> 逻辑删除

@@ -1,7 +1,7 @@
 using System.Text.Json;
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using sevencat.common;
@@ -29,7 +29,7 @@ namespace ruoc.sys.service;
 /// </list>
 /// </remarks>
 [Component]
-public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient, IConfiguration configuration)
+public class SysOssService(IFreeSql fsql, IObjectMapper mapper, IOssClient ossClient, IConfiguration configuration)
 {
 	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();
 

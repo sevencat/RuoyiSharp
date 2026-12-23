@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.constant;
 using ruoc.common.db.util;
@@ -25,7 +25,7 @@ namespace ruoc.sys.service;
 /// Java 中 <c>queryByClientId</c> 属于认证模块调用入口，本项目暂无调用方，但为保持接口完整仍予以实现。
 /// </remarks>
 [Component]
-public class SysClientService(IFreeSql fsql, IMapper mapper)
+public class SysClientService(IFreeSql fsql, IObjectMapper mapper)
 {
 	/// <summary>
 	/// 扩展规则串的分隔符（对应 Java 的 <c>[,\;\r\n]+</c>）

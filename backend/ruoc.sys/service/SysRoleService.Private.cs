@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.constant;
 using ruoc.common.db.util;
 using ruoc.common.entity;

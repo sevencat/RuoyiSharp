@@ -21,7 +21,8 @@ namespace ruoc.sys.controller;
 [Route("/api/system/config")]
 public class SysConfigController(
 	SysConfigService configService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 参数配置导出使用的 sheet 名
@@ -55,7 +56,7 @@ public class SysConfigController(
 		var list = await configService.SelectConfigList(config);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat 的转换器（configType 的 sys_yes_no）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

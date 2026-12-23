@@ -1,7 +1,7 @@
-using CaptchaSharp;
 using Microsoft.AspNetCore.Mvc;
 using sevencat.common.entity;
 using ruoc.common.cache;
+using ruoc.common.captcha;
 using ruoc.common.captcha.config;
 using ruoc.common.constant;
 using ruoc.sys.service;
@@ -14,7 +14,7 @@ namespace ruoc.sys.controller;
 public class AuthController(
 	LoginService loginService,
 	CaptchaProperties captchaProperties,
-	CaptchaRenderer captchaRenderer,
+	ICaptchaService captchaService,
 	ICacheClient cacheClient)
 {
 	public record CaptchaVo(bool CaptchaEnabled, string Uuid, string Img);
@@ -29,12 +29,11 @@ public class AuthController(
 
 		var uuid = Guid.NewGuid().ToString("N");
 		var verifyKey = GlobalConstants.CAPTCHA_CODE_KEY + uuid;
-		// 用 CaptchaSharp 的免混淆字母表（去掉 0/O、1/I/L、2/Z、5/S 等），答案只有大写字母和数字
-		var code = CaptchaSharp.Extensions.GetUniqueKey(6, CaptchaAlphabets.ConfusableFree);
-		await cacheClient.SetAsync(verifyKey, code, TimeSpan.FromMinutes(2));
-		var result = captchaRenderer.Generate(code);
+		// 随机码生成与图片渲染由宿主的 ICaptchaService 实现提供（免混淆字母表）
+		var captcha = captchaService.Generate(6);
+		await cacheClient.SetAsync(verifyKey, captcha.Code, TimeSpan.FromMinutes(2));
 		//这里要加进cache
-		return R.Success(new CaptchaVo(true, uuid, Convert.ToBase64String(result)));
+		return R.Success(new CaptchaVo(true, uuid, Convert.ToBase64String(captcha.ImageBytes)));
 	}
 
 

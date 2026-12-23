@@ -1,6 +1,6 @@
 using System.Text.Json;
 using SharpBoot.Attributes;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.db;
 using ruoc.common.db.util;
@@ -15,7 +15,7 @@ namespace ruoc.sys.service;
 [Component]
 public class SysMessageService(
 	IFreeSql fsql,
-	IMapper mapper,
+	IObjectMapper mapper,
 	IIdGen idgen,
 	SseManager sseManager)
 {

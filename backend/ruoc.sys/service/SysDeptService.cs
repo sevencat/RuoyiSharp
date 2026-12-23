@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.constant;
 using ruoc.common.db.util;
@@ -24,7 +24,7 @@ namespace ruoc.sys.service;
 /// 本项目暂无调用方，未实现。
 /// </remarks>
 [Component]
-public partial class SysDeptService(IFreeSql fsql, IMapper mapper, LoginService loginService)
+public partial class SysDeptService(IFreeSql fsql, IObjectMapper mapper, LoginService loginService)
 {
 	/// <summary>
 	/// 删除标志（0代表存在 1代表删除），对应 Java 实体字段上的 <c>@TableLogic</c> 逻辑删除

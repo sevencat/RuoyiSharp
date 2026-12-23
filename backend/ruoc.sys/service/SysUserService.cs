@@ -1,18 +1,18 @@
 using System.Text;
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.constant;
 using ruoc.common.db.util;
 using ruoc.common.entity;
 using ruoc.common.excel;
 using ruoc.common.exception;
+using ruoc.common.security;
 using ruoc.common.util;
 using ruoc.sys.bo;
 using ruoc.sys.entity.db;
 using ruoc.sys.vo;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.sys.service;
 
@@ -22,13 +22,14 @@ namespace ruoc.sys.service;
 [Component]
 public partial class SysUserService(
 	IFreeSql fsql,
-	IMapper mapper,
+	IObjectMapper mapper,
 	LoginService loginService,
 	SysUserOnlineService onlineService,
 	SysDeptService deptService,
 	SysRoleService roleService,
 	SysConfigService configService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IPasswordHasher passwordHasher)
 {
 	/// <summary>
 	/// 删除标志（0代表存在 1代表删除），对应 Java 实体字段上的 <c>@TableLogic</c> 逻辑删除
@@ -613,7 +614,7 @@ public partial class SysUserService(
 	public async Task<string> ImportUser(List<SysUserImportVo> userList, bool isUpdateSupport, long? operUserId)
 	{
 		var initPassword = await configService.SelectConfigByKey("sys.user.initPassword");
-		var password = BC.HashPassword(initPassword ?? string.Empty);
+		var password = passwordHasher.HashPassword(initPassword ?? string.Empty);
 		var successNum = 0;
 		var failureNum = 0;
 		var successMsg = new StringBuilder();

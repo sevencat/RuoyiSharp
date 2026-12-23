@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.db.util;
 using ruoc.common.util;
 using ruoc.sys.bo;
@@ -18,7 +18,7 @@ namespace ruoc.sys.service;
 /// 主键与审计字段（create_by/create_time/update_by/update_time）由 <c>FSqlAop</c> 自动填充。
 /// </remarks>
 [Component]
-public class SysSocialService(IFreeSql fsql, IMapper mapper)
+public class SysSocialService(IFreeSql fsql, IObjectMapper mapper)
 {
 	/// <summary>
 	/// 查询社会化关系（对应 Java 的 <c>queryById</c>）

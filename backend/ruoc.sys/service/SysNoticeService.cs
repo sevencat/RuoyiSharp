@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.db;
 using ruoc.common.db.util;
@@ -21,7 +21,7 @@ namespace ruoc.sys.service;
 /// 由翻译插件自动回填 <c>createByName</c>，C# 端无翻译注解，改为查询后按 <c>CreateBy</c> 手工回填。
 /// </remarks>
 [Component]
-public class SysNoticeService(IFreeSql fsql, IMapper mapper,IIdGen idgen)
+public class SysNoticeService(IFreeSql fsql, IObjectMapper mapper,IIdGen idgen)
 {
 	/// <summary>
 	/// 分页查询通知公告列表（对应 Java 的 <c>selectPageNoticeList</c>）

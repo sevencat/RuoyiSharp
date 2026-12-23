@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.db;
 using ruoc.common.db.util;
 using ruoc.common.entity;
@@ -15,7 +15,7 @@ namespace ruoc.sys.service;
 /// 操作日志业务层（对应 Java 的 <c>ISysOperLogService</c> / <c>SysOperLogServiceImpl</c>）
 /// </summary>
 [Component]
-public class SysOperLogService(IFreeSql fsql, IMapper mapper, IIdGen idgen)
+public class SysOperLogService(IFreeSql fsql, IObjectMapper mapper, IIdGen idgen)
 {
 	private static readonly NLog.Logger Logger = NLog.LogManager.GetCurrentClassLogger();
 

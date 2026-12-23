@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.db.util;
 using ruoc.common.entity;
 using ruoc.common.exception;
@@ -19,7 +19,7 @@ namespace ruoc.sys.service;
 /// C# 端暂无该缓存，改为按需查询数据库，因此 <c>@Cacheable</c> / <c>@CachePut</c> 与 <c>resetDictCache</c> 均无需实现。
 /// </remarks>
 [Component]
-public class SysDictTypeService(IFreeSql fsql, IMapper mapper, SysDictDataApi dictDataService,
+public class SysDictTypeService(IFreeSql fsql, IObjectMapper mapper, SysDictDataApi dictDataService,
 	LoginService loginService)
 {
 	/// <summary>

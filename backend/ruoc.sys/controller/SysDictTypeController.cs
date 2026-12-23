@@ -20,7 +20,8 @@ namespace ruoc.sys.controller;
 [ApiController]
 [Route("/api/system/dict/type")]
 public class SysDictTypeController(
-	SysDictTypeService dictTypeService)
+	SysDictTypeService dictTypeService,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 字典类型导出使用的 sheet 名
@@ -52,7 +53,7 @@ public class SysDictTypeController(
 	public async Task Export([FromQuery] SysDictTypeBo dictType)
 	{
 		var list = await dictTypeService.SelectDictTypeList(dictType);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

@@ -25,7 +25,8 @@ public class SysRoleController(
 	SysRoleService roleService,
 	SysUserService userService,
 	SysDeptService deptService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 角色导出使用的 sheet 名
@@ -58,7 +59,7 @@ public class SysRoleController(
 		var list = await roleService.SelectRoleList(role);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat 的转换器（status / dataScope）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

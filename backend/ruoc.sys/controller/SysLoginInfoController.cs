@@ -20,7 +20,8 @@ namespace ruoc.sys.controller;
 public class SysLoginInfoController(
 	SysLoginInfoService loginInfoService,
 	LoginService loginService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 登录日志导出使用的 sheet 名
@@ -53,7 +54,7 @@ public class SysLoginInfoController(
 		var list = await loginInfoService.SelectLoginInfoList(bo);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat 的转换器（deviceType 的 sys_device_type、status 的 sys_common_status）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

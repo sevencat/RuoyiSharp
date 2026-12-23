@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using Microsoft.AspNetCore.Http;
 using sevencat.common;
 using ruoc.common.constant;
@@ -19,7 +19,7 @@ namespace ruoc.sys.service;
 /// 系统访问记录业务层（对应 Java 的 <c>ISysLoginInfoService</c> / <c>SysLoginInfoServiceImpl</c>）
 /// </summary>
 [Component]
-public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAccessor httpCtxAccessor,
+public class SysLoginInfoService(IFreeSql fsql, IObjectMapper mapper, IHttpContextAccessor httpCtxAccessor,
 	SysClientService sysClientService)
 {
 	private static readonly NLog.Logger Log = NLog.LogManager.GetCurrentClassLogger();

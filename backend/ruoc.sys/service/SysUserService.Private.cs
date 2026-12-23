@@ -1,7 +1,7 @@
 using System.Text;
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using sevencat.common;
 using ruoc.common.constant;
 using ruoc.common.db.util;
@@ -12,7 +12,6 @@ using ruoc.common.util;
 using ruoc.sys.bo;
 using ruoc.sys.entity.db;
 using ruoc.sys.vo;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.sys.service;
 

@@ -1,6 +1,6 @@
 using SharpBoot.Attributes;
 using FreeSql;
-using MapsterMapper;
+using ruoc.common.mapping;
 using ruoc.common.db.util;
 using ruoc.common.util;
 using ruoc.demo.bo;
@@ -13,7 +13,7 @@ namespace ruoc.demo.service;
 /// 测试树表业务层（对应 Java 的 <c>ITestTreeService</c> / <c>TestTreeServiceImpl</c>）
 /// </summary>
 [Component]
-public class TestTreeService(IFreeSql fsql, IMapper mapper)
+public class TestTreeService(IFreeSql fsql, IObjectMapper mapper)
 {
 	/// <summary>
 	/// 删除标志（0代表存在 1代表删除），对应 Java 实体字段上的 <c>@TableLogic</c> 逻辑删除

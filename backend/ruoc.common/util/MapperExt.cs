@@ -1,12 +1,12 @@
-using MapsterMapper;
+using ruoc.common.mapping;
 
 namespace ruoc.common.util;
 
 public static class MapperExt
 {
-	private static readonly Lazy<IMapper> _mapper = IocFactory.CreateLazy<IMapper>();
+	private static readonly Lazy<IObjectMapper> _mapper = IocFactory.CreateLazy<IObjectMapper>();
 
-	public static TDestination MapTo<TDestination>(this object source, IMapper mapper)
+	public static TDestination MapTo<TDestination>(this object source, IObjectMapper mapper)
 	{
 		return mapper.Map<TDestination>(source);
 	}

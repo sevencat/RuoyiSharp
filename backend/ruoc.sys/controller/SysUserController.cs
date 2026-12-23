@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using MiniExcelLibs;
 using sevencat.common;
 using sevencat.common.entity;
 using ruoc.common.constant;
@@ -10,6 +9,7 @@ using ruoc.common.enums;
 using ruoc.common.excel;
 using ruoc.common.lang;
 using ruoc.common.log.attr;
+using ruoc.common.security;
 using ruoc.common.security.attr;
 using ruoc.common.util;
 using ruoc.sys.bo;
@@ -18,7 +18,6 @@ using ruoc.sys.entity.db;
 using ruoc.sys.service;
 using ruoc.sys.validation;
 using ruoc.sys.vo;
-using BC = BCrypt.Net.BCrypt;
 
 namespace ruoc.sys.controller;
 
@@ -33,7 +32,9 @@ public class SysUserController(
 	SysDeptService deptService,
 	SysUserService userService,
 	SysRoleService roleService,
-	SysPostService postService)
+	SysPostService postService,
+	IExcelService excelService,
+	IPasswordHasher passwordHasher)
 {
 	/// <summary>
 	/// 用户数据导入模板/导出使用的 sheet 名
@@ -183,7 +184,7 @@ public class SysUserController(
 			return R.Fail($"新增用户'{user.UserName}'失败，邮箱账号已存在");
 		}
 
-		user.Password = BC.HashPassword(user.Password);
+		user.Password = passwordHasher.HashPassword(user.Password);
 		return ToAjax(await userService.InsertUser(user));
 	}
 
@@ -266,7 +267,7 @@ public class SysUserController(
 
 		userService.CheckUserAllowed(user.UserId);
 		await userService.CheckUserDataScope(user.UserId);
-		user.Password = BC.HashPassword(user.Password);
+		user.Password = passwordHasher.HashPassword(user.Password);
 		return ToAjax(await userService.ResetUserPwd(user.UserId ?? 0L, user.Password));
 	}
 
@@ -391,12 +392,11 @@ public class SysUserController(
 			return R.Fail("导入文件不能为空");
 		}
 
-		// MiniExcel 读取需要可随机访问的流，先整体拷进内存
+		// Excel 读取需要可随机访问的流，先整体拷进内存
 		using var stream = new MemoryStream();
 		await file.CopyToAsync(stream);
 		stream.Position = 0;
-		// MiniExcel 1.46 泛型 Query 用 hasHeader 指定首行为标题行
-		var userList = MiniExcel.Query<SysUserImportVo>(stream, hasHeader: true).ToList();
+		var userList = await excelService.ImportAsync<SysUserImportVo>(stream);
 
 		var analysis = await userService.ImportUser(userList, updateSupport, await loginService.GetLoginuid());
 		return R.Ok(analysis);
@@ -461,6 +461,6 @@ public class SysUserController(
 	/// <param name="rows">数据行</param>
 	private async Task WriteExcelAsync<T>(IEnumerable<T> rows)
 	{
-		await rows.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(rows, ExcelSheetName);
 	}
 }

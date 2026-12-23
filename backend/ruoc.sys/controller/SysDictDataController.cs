@@ -22,7 +22,8 @@ namespace ruoc.sys.controller;
 public class SysDictDataController(
 	SysDictDataApi dictDataService,
 	SysDictTypeService dictTypeService,
-	ExcelDictFormatConverter dictFormatConverter)
+	ExcelDictFormatConverter dictFormatConverter,
+	IExcelService excelService)
 {
 	/// <summary>
 	/// 字典数据导出使用的 sheet 名
@@ -56,7 +57,7 @@ public class SysDictDataController(
 		var list = await dictDataService.SelectDictDataList(dictData);
 		// 字典转换：对应 Java VO 上 @ExcelDictFormat / ExcelDictConvert 的转换器（如 isDefault 的 sys_yes_no）
 		await dictFormatConverter.ToExcelData(list);
-		await list.WriteExcelToHttpAsync(ExcelSheetName);
+		await excelService.WriteExcelToHttpAsync(list, ExcelSheetName);
 	}
 
 	/// <summary>

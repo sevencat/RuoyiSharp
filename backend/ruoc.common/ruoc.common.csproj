@@ -17,14 +17,9 @@
     <ItemGroup>
       <PackageReference Include="FreeSql" Version="3.5.312" />
       <PackageReference Include="FreeSql.Repository" Version="3.5.312" />
-      <PackageReference Include="Mapster" Version="10.0.16" />
-      <PackageReference Include="MiniExcel" Version="2.0.1" />
-      <PackageReference Include="NLog" Version="6.2.0" />
+        <PackageReference Include="NLog" Version="6.2.0" />
       <PackageReference Include="Sevencat.SharpBoot" Version="0.2.1" />
       <PackageReference Include="sevencat.common" Version="1.1.0" />
-      <!-- 验证码：CaptchaSharp（图像层基于 Sevencat.ImageFacade，后端用 SdcbSimdCodecsAio：纯托管、无原生依赖） -->
-      <PackageReference Include="Sevencat.Captcha" Version="1.0.0" />
-      <PackageReference Include="Sevencat.ImageFacade.SdcbSimdCodecsAio" Version="0.8.0" />
     </ItemGroup>
 
     <ItemGroup>
