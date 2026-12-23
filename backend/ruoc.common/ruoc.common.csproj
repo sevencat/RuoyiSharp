@@ -5,7 +5,7 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>disable</Nullable>
         <PackageId>Sevencat.Ruoc.Common</PackageId>
-        <Version>0.1.0</Version>
+        <Version>0.2.0</Version>
         <Authors>Sevencat</Authors>
         <Description>RuoyiSharp 公共基础库：FreeSql 扩展、数据权限、雪花 ID、缓存抽象与实体基类。</Description>
     </PropertyGroup>

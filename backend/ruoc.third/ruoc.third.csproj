@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <PackageId>Sevencat.Ruoc.Third</PackageId>
+        <Version>0.2.0</Version>
+        <Authors>Sevencat</Authors>
+        <Description>RuoyiSharp 第三方依赖合并包：缓存、验证码、图片、映射、密码哈希与 Excel 等第三方库。</Description>
+        <AssemblyName>ruoc.third</AssemblyName>
+        <RootNamespace>Ruoc.Third</RootNamespace>
+        <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+        <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="FreeRedis" Version="1.5.5" PrivateAssets="all" />
+        <PackageReference Include="ZiggyCreatures.FusionCache" Version="2.10.0" PrivateAssets="all" />
+        <PackageReference Include="Mapster" Version="10.0.16" PrivateAssets="all" />
+        <PackageReference Include="Sevencat.Captcha" Version="1.0.0" PrivateAssets="all" />
+        <PackageReference Include="Sevencat.ImageFacade.SdcbSimdCodecsAio" Version="0.8.0" PrivateAssets="all" />
+        <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" PrivateAssets="all" />
+        <PackageReference Include="MiniExcel" Version="2.0.1" PrivateAssets="all" />
+        <PackageReference Include="dotenv.net" Version="4.2.0" PrivateAssets="all" />
+        <PackageReference Include="ILRepack.Lib.MSBuild.Task" Version="2.0.48" PrivateAssets="all" />
+    </ItemGroup>
+
+</Project>

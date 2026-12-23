@@ -1,0 +1,28 @@
+<Project>
+
+    <Target Name="MergeRuocThird" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+        <PropertyGroup>
+            <_RuocThirdPrimaryAssembly>$(IntermediateOutputPath)$(TargetFileName)</_RuocThirdPrimaryAssembly>
+        </PropertyGroup>
+
+        <ItemGroup>
+            <_RuocThirdInput Include="$(_RuocThirdPrimaryAssembly)" />
+            <_RuocThirdInput Include="$(TargetDir)*.dll" Exclude="$(TargetDir)$(TargetFileName)" />
+            <_RuocThirdLibrary Include="$(TargetDir)" />
+        </ItemGroup>
+
+        <Error Condition="!Exists('$(_RuocThirdPrimaryAssembly)')" Text="找不到 ruoc.third 程序集：$(_RuocThirdPrimaryAssembly)" />
+
+        <Message Importance="high" Text="正在将第三方依赖合并到 $(TargetPath)..." />
+        <ILRepack
+            InputAssemblies="@(_RuocThirdInput)"
+            OutputFile="$(TargetPath)"
+            TargetKind="SameAsPrimaryAssembly"
+            DebugInfo="false"
+            Parallel="true"
+            AllowDuplicateResources="true"
+            LibraryPath="@(_RuocThirdLibrary)"
+        />
+    </Target>
+
+</Project>

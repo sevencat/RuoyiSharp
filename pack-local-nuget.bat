@@ -22,11 +22,14 @@ if errorlevel 1 goto :failed
 dotnet pack "%ROOT%backend\ruoc.sys\ruoc.sys.csproj" -c Release -o "%NUGET_DIR%" --nologo
 if errorlevel 1 goto :failed
 
+call "%ROOT%pack-ruoc-third.bat" "%NUGET_DIR%"
+if errorlevel 1 goto :failed
+
 dotnet pack "%ROOT%backend\ruoc.config\ruoc.config.csproj" -c Release -o "%NUGET_DIR%" --nologo
 if errorlevel 1 goto :failed
 
 echo ======================================================
-echo 打包完成：Sevencat.Ruoc.Common / Sevencat.Ruoc.Sys / Sevencat.Ruoc.Config
+echo 打包完成：Sevencat.Ruoc.Common / Sevencat.Ruoc.Sys / Sevencat.Ruoc.Third / Sevencat.Ruoc.Config
 echo 输出目录：%NUGET_DIR%
 echo ======================================================
 exit /b 0
