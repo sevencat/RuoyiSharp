@@ -27,7 +27,7 @@ public class SysOperLogService(IFreeSql fsql, IMapper mapper, IIdGen idgen)
 	/// <returns>操作日志分页列表</returns>
 	public async Task<PageResult<SysOperLogVo>> SelectPageOperLogList(SysOperLogBo bo, PageQuery2 pageQuery)
 	{
-		var page = await BuildOperLogQuery(bo).ToPage(pageQuery);
+		var page = await BuildOperLogQuery(bo, pageQuery).ToPage(pageQuery);
 		return page.MapTo<SysOperLogVo>(mapper);
 	}
 
@@ -116,7 +116,7 @@ public class SysOperLogService(IFreeSql fsql, IMapper mapper, IIdGen idgen)
 	/// </summary>
 	/// <param name="bo">筛选条件</param>
 	/// <returns>操作日志查询对象</returns>
-	private ISelect<TSysOperLog> BuildOperLogQuery(SysOperLogBo bo)
+	private ISelect<TSysOperLog> BuildOperLogQuery(SysOperLogBo bo, PageQuery2 pageQuery = null)
 	{
 		var q = fsql.Select<TSysOperLog>()
 			.WhereLike(bo.Title, x => x.Title)
@@ -124,6 +124,7 @@ public class SysOperLogService(IFreeSql fsql, IMapper mapper, IIdGen idgen)
 			.WhereHasTextEq(bo.OperName, x => x.OperName)
 			.WhereNotNullEq(bo.Status, x => x.Status)
 			.WhereTimeRange(bo.Params, x => x.OperTime)
+			.ApplyUserSort(pageQuery)
 			.OrderByDescending(x => x.OperId);
 
 		// 对应 Java 的 in(businessType, Arrays.asList(bo.getBusinessTypes()))

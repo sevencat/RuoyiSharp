@@ -107,6 +107,10 @@
   - 已检查前端：受影响的 long 字段（`loginTime`、`timestamp`、`activeTimeout`、`timeout`、`expireIn` 等）前端类型均为 `number` 或 `number | string`，`parseTime` 支持数字与字符串，`NoticeBox`/`store/notice` 也按值使用，无 `=== '...'` 之类的字符串假设；雪花 ID 仍为字符串。无需调整。
 
 - [x] **7. 登录/权限/用户 CRUD 集成测试**
-  - 已新增 `backend/ruoc.tests/BackendIntegrationFixture.cs` 与 `BackendIntegrationTests.cs`：使用临时 SQLite 真实建表 + 种子数据与缓存客户端（本地 Redis 可用时走 Redis，否则自动退化为 `MemoryCacheClient`，亦可通过 `CreateMemory()` 强制内存模式），覆盖管理员登录与超级权限、错误密码原子计数与清零、连续失败锁定与解锁、停用后 token 失效与登录拦截、角色菜单决定权限/角色校验、取消角色后旧会话失效、用户增删改查（含逻辑删除、用户名复用、重置密码旧 token 失效）以及无 Redis 的内存回退流程；另有 `CacheConfigTests` / `MemoryCacheClientTests` 覆盖退化选择与内存实现行为。无 Redis 时测试不再跳过，当前 65 个测试全部通过。
+  - 已新增 `backend/ruoc.tests/BackendIntegrationFixture.cs` 与 `BackendIntegrationTests.cs`：使用临时 SQLite 真实建表 + 种子数据与缓存客户端（本地 Redis 可用时走 Redis，否则自动退化为 `MemoryCacheClient`，亦可通过 `CreateMemory()` 强制内存模式），覆盖管理员登录与超级权限、错误密码原子计数与清零、连续失败锁定与解锁、停用后 token 失效与登录拦截、角色菜单决定权限/角色校验、取消角色后旧会话失效、用户增删改查（含逻辑删除、用户名复用、重置密码旧 token 失效）以及无 Redis 的内存回退流程；另有 `CacheConfigTests` / `MemoryCacheClientTests` 覆盖退化选择与内存实现行为。无 Redis 时测试不再跳过。
+  - 已新增 `DatabaseTests.cs`（与集成测试共享 `Database` 集合 fixture）覆盖空库建表与种子数据、幂等初始化、`WhereLike`/`WhereTimeRange`/`WhereHasTextEq`/`WhereNotNullEq`/`ToPage` 跨库查询工具、同步与异步事务提交回滚、雪花主键与审计字段、身份列自增、布尔列、长文本列、`find_in_set` 精确拆分语义；通过环境变量 `RUOC_TEST_DB_TYPE=pgsql` 可将同一套用例切到 PostgreSQL 测试库（默认 `ruoc_test`，可用 `RUOC_TEST_PG_URL` 覆盖），SQLite 与 PostgreSQL 两种模式当前 79 个测试全部通过。
+  - 借由 PG 测试发现并修复：`TSysNotice.NoticeContent`、`TSysMessage.Content`、`TSysMessage.DataJson` 未声明类型，FreeSql 在 PG 下默认建为 `varchar(255)`，已显式标注 `DbType = "text"` 以与 SQLite/MySQL 一致。
+  - 数据库对象标识符全小写约定：业务实体 20 张表的表名、列名、索引名均为小写（Quartz 的 `qrtz_*` 与 QuartzBox 的 `quartz_box_execution` 由各自组件管理、不纳入），`BusinessDatabaseIdentifiers_AreAllLowercase` 同时校验实体特性声明与库中实际对象名，防止后续新增实体破坏约定。
+  - 从 HubWMS 移植 `FSqlExt` 的 `ApplyUserSort` / `SupportsRowLock` / `ForUpdateIfSupported`：11 个分页 `Build*Query` 增加 `PageQuery2` 参数并在默认排序前调用 `ApplyUserSort`，使用户点列排序优先于默认排序；`ApplyUserSort_TakesPrecedenceOverDefaultOrder` 与 `SupportsRowLock_And_ForUpdateIfSupported` 覆盖新行为。
 
 - [ ] **8. 其它既有待办**：`frontendold/` 保留、`launchSettings.json` 不动（按用户要求）。

@@ -52,13 +52,13 @@ public class TSysMessage : TBaseEntity
 	/// <summary>
 	/// 详细内容
 	/// </summary>
-	[Column(Name = "content", IsNullable = true)]
+	[Column(Name = "content", IsNullable = true, DbType = "text")]
 	public string Content { get; set; }
 
 	/// <summary>
 	/// 扩展数据JSON
 	/// </summary>
-	[Column(Name = "data_json", IsNullable = true)]
+	[Column(Name = "data_json", IsNullable = true, DbType = "text")]
 	public string DataJson { get; set; }
 
 	/// <summary>

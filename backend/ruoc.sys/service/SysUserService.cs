@@ -43,7 +43,7 @@ public partial class SysUserService(
 	/// <returns>用户分页列表（已回填部门名称）</returns>
 	public async Task<PageResult<SysUserVo>> SelectPageUserList(SysUserBo user, PageQuery2 pageQuery)
 	{
-		var result = (await BuildUserQuery(user).ToPage(pageQuery)).MapTo<SysUserVo>(mapper);
+		var result = (await BuildUserQuery(user, pageQuery).ToPage(pageQuery)).MapTo<SysUserVo>(mapper);
 		await FillDeptName(result.Rows);
 		return result;
 	}
@@ -249,7 +249,7 @@ public partial class SysUserService(
 	/// <returns>用户分页列表（已回填部门名称）</returns>
 	public async Task<PageResult<SysUserVo>> SelectAllocatedList(SysUserBo user, PageQuery2 pageQuery)
 	{
-		var q = BuildUserRoleJoinQuery(user);
+		var q = BuildUserRoleJoinQuery(user, pageQuery);
 
 		// 对应 Java 的 eq("r", SysRole::getRoleId, user.getRoleId())
 		if (user.RoleId.HasValue)
@@ -272,7 +272,7 @@ public partial class SysUserService(
 	public async Task<PageResult<SysUserVo>> SelectUnallocatedList(SysUserBo user, PageQuery2 pageQuery)
 	{
 		var roleUserIds = await SelectUserIdsByRoleId(user.RoleId);
-		var q = BuildUserRoleJoinQuery(user);
+		var q = BuildUserRoleJoinQuery(user, pageQuery);
 
 		// 对应 Java 的 notIn(SysUser::getUserId, userIds)
 		if (roleUserIds.Count > 0)

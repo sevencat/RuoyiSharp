@@ -40,7 +40,7 @@ public class SysPostService(IFreeSql fsql, IMapper mapper, SysDeptService deptSe
 	/// <returns>岗位分页列表（已回填部门名称）</returns>
 	public async Task<PageResult<SysPostVo>> SelectPagePostList(SysPostBo post, PageQuery2 pageQuery)
 	{
-		var page = await (await BuildPostQuery(post)).ToPage(pageQuery);
+		var page = await (await BuildPostQuery(post, pageQuery)).ToPage(pageQuery);
 		var result = page.MapTo<SysPostVo>(mapper);
 		await FillDeptName(result.Rows);
 		return result;
@@ -250,7 +250,7 @@ public class SysPostService(IFreeSql fsql, IMapper mapper, SysDeptService deptSe
 	/// </summary>
 	/// <param name="bo">岗位筛选条件</param>
 	/// <returns>岗位列表查询对象</returns>
-	private async Task<ISelect<TSysPost>> BuildPostQuery(SysPostBo bo)
+	private async Task<ISelect<TSysPost>> BuildPostQuery(SysPostBo bo, PageQuery2 pageQuery = null)
 	{
 		var q = fsql.Select<TSysPost>()
 			// 对应 Java 实体字段上的 @TableLogic，MyBatis-Plus 会隐式追加 del_flag = '0'
@@ -276,7 +276,7 @@ public class SysPostService(IFreeSql fsql, IMapper mapper, SysDeptService deptSe
 				: q.Where("1 = 0");
 		}
 
-		return q.OrderBy(x => x.PostSort);
+		return q.ApplyUserSort(pageQuery).OrderBy(x => x.PostSort);
 	}
 
 	/// <summary>

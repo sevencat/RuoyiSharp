@@ -77,7 +77,7 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient, 
 	/// <returns>OSS 分页列表（已回填上传人名称）</returns>
 	public async Task<PageResult<SysOssVo>> SelectPageOssList(SysOssBo bo, PageQuery2 pageQuery)
 	{
-		var page = await BuildOssQuery(bo).ToPage(pageQuery);
+		var page = await BuildOssQuery(bo, pageQuery).ToPage(pageQuery);
 		var result = page.MapTo<SysOssVo>(mapper);
 		await FillCreateByName(result.Rows);
 		return result;
@@ -264,7 +264,7 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient, 
 	/// </summary>
 	/// <param name="bo">筛选条件</param>
 	/// <returns>OSS 列表查询对象</returns>
-	private ISelect<TSysOss> BuildOssQuery(SysOssBo bo)
+	private ISelect<TSysOss> BuildOssQuery(SysOssBo bo, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysOss>()
 			.WhereLike(bo.FileName, x => x.FileName)
@@ -275,6 +275,7 @@ public class SysOssService(IFreeSql fsql, IMapper mapper, IOssClient ossClient, 
 			.WhereTimeRange(bo.Params, x => x.CreateTime, "beginCreateTime", "endCreateTime")
 			.WhereNotNullEq(bo.CreateBy, x => x.CreateBy)
 			.WhereHasTextEq(bo.Service, x => x.Service)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.OssId);
 	}
 

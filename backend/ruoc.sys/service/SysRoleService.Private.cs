@@ -25,7 +25,7 @@ public partial class SysRoleService
 	/// </summary>
 	/// <param name="role">角色筛选条件</param>
 	/// <returns>角色列表查询对象</returns>
-	private ISelect<TSysRole> BuildRoleQuery(SysRoleBo role)
+	private ISelect<TSysRole> BuildRoleQuery(SysRoleBo role, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysRole>()
 			// 对应 Java 的 @TableLogic：只查询未删除的角色
@@ -36,6 +36,7 @@ public partial class SysRoleService
 			.WhereLike(role.RoleKey, x => x.RoleKey)
 			// 创建时间区间检索（对应 Java 的 params.beginTime / params.endTime）
 			.WhereTimeRange(role.Params, x => x.CreateTime)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.RoleSort)
 			.OrderBy(x => x.CreateTime);
 	}

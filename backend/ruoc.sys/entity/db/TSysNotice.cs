@@ -32,7 +32,7 @@ public class TSysNotice : TBaseEntity
 	/// <summary>
 	/// 公告内容
 	/// </summary>
-	[Column(Name = "notice_content", IsNullable = true)]
+	[Column(Name = "notice_content", IsNullable = true, DbType = "text")]
 	public string NoticeContent { get; set; }
 
 	/// <summary>

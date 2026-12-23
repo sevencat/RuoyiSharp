@@ -30,7 +30,7 @@ public class SysDictTypeService(IFreeSql fsql, IMapper mapper, SysDictDataApi di
 	/// <returns>字典类型分页列表</returns>
 	public async Task<PageResult<SysDictTypeVo>> SelectPageDictTypeList(SysDictTypeBo dictType, PageQuery2 pageQuery)
 	{
-		var page = await BuildDictTypeQuery(dictType).ToPage(pageQuery);
+		var page = await BuildDictTypeQuery(dictType, pageQuery).ToPage(pageQuery);
 		return page.MapTo<SysDictTypeVo>(mapper);
 	}
 
@@ -213,11 +213,12 @@ public class SysDictTypeService(IFreeSql fsql, IMapper mapper, SysDictDataApi di
 	/// </summary>
 	/// <param name="bo">字典类型筛选条件</param>
 	/// <returns>字典类型列表查询对象</returns>
-	private ISelect<TSysDictType> BuildDictTypeQuery(SysDictTypeBo bo)
+	private ISelect<TSysDictType> BuildDictTypeQuery(SysDictTypeBo bo, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysDictType>()
 			.WhereLike(bo.DictName, x => x.DictName)
 			.WhereLike(bo.DictType, x => x.DictType)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.DictId);
 	}
 }

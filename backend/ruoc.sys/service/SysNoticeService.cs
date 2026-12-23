@@ -31,7 +31,7 @@ public class SysNoticeService(IFreeSql fsql, IMapper mapper,IIdGen idgen)
 	/// <returns>通知公告分页列表（已回填创建人名称）</returns>
 	public async Task<PageResult<SysNoticeVo>> SelectPageNoticeList(SysNoticeBo notice, PageQuery2 pageQuery)
 	{
-		var page = await (await BuildNoticeQuery(notice)).ToPage(pageQuery);
+		var page = await (await BuildNoticeQuery(notice, pageQuery)).ToPage(pageQuery);
 		var result = page.MapTo<SysNoticeVo>(mapper);
 		await FillCreateByName(result.Rows);
 		return result;
@@ -139,7 +139,7 @@ public class SysNoticeService(IFreeSql fsql, IMapper mapper,IIdGen idgen)
 	/// </summary>
 	/// <param name="bo">公告筛选条件</param>
 	/// <returns>公告列表查询对象</returns>
-	private async Task<ISelect<TSysNotice>> BuildNoticeQuery(SysNoticeBo bo)
+	private async Task<ISelect<TSysNotice>> BuildNoticeQuery(SysNoticeBo bo, PageQuery2 pageQuery = null)
 	{
 		var q = fsql.Select<TSysNotice>()
 			.WhereLike(bo.NoticeTitle, x => x.NoticeTitle)
@@ -157,7 +157,7 @@ public class SysNoticeService(IFreeSql fsql, IMapper mapper,IIdGen idgen)
 				: q.Where("1 = 0");
 		}
 
-		return q.OrderBy(x => x.NoticeId);
+		return q.ApplyUserSort(pageQuery).OrderBy(x => x.NoticeId);
 	}
 
 	/// <summary>

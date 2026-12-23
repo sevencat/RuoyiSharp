@@ -31,7 +31,7 @@ public class SysConfigService(IFreeSql fsql, IMapper mapper, LoginService loginS
 	/// <returns>参数配置分页列表</returns>
 	public async Task<PageResult<SysConfigVo>> SelectPageConfigList(SysConfigBo config, PageQuery2 pageQuery)
 	{
-		var page = await BuildConfigQuery(config).ToPage(pageQuery);
+		var page = await BuildConfigQuery(config, pageQuery).ToPage(pageQuery);
 		return page.MapTo<SysConfigVo>(mapper);
 	}
 
@@ -195,7 +195,7 @@ public class SysConfigService(IFreeSql fsql, IMapper mapper, LoginService loginS
 	/// </summary>
 	/// <param name="bo">参数配置筛选条件</param>
 	/// <returns>参数配置列表查询对象</returns>
-	private ISelect<TSysConfig> BuildConfigQuery(SysConfigBo bo)
+	private ISelect<TSysConfig> BuildConfigQuery(SysConfigBo bo, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysConfig>()
 			.WhereLike(bo.ConfigName, x => x.ConfigName)
@@ -203,6 +203,7 @@ public class SysConfigService(IFreeSql fsql, IMapper mapper, LoginService loginS
 			.WhereLike(bo.ConfigKey, x => x.ConfigKey)
 			// 创建时间区间检索（对应 Java 的 params.beginTime / params.endTime）
 			.WhereTimeRange(bo.Params, x => x.CreateTime)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.ConfigId);
 	}
 }

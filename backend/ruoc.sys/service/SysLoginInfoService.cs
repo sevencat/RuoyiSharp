@@ -32,7 +32,7 @@ public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAcce
 	/// <returns>访问记录分页列表</returns>
 	public async Task<PageResult<SysLoginInfoVo>> SelectPageLoginInfoList(SysLoginInfoBo bo, PageQuery2 pageQuery)
 	{
-		var page = await BuildLoginInfoQuery(bo).ToPage(pageQuery);
+		var page = await BuildLoginInfoQuery(bo, pageQuery).ToPage(pageQuery);
 		return page.MapTo<SysLoginInfoVo>(mapper);
 	}
 
@@ -180,13 +180,14 @@ public class SysLoginInfoService(IFreeSql fsql, IMapper mapper, IHttpContextAcce
 	/// </summary>
 	/// <param name="bo">筛选条件</param>
 	/// <returns>访问记录查询对象</returns>
-	private ISelect<TSysLoginInfo> BuildLoginInfoQuery(SysLoginInfoBo bo)
+	private ISelect<TSysLoginInfo> BuildLoginInfoQuery(SysLoginInfoBo bo, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysLoginInfo>()
 			.WhereLike(bo.UserName, x => x.UserName)
 			.WhereHasTextEq(bo.Status, x => x.Status)
 			.WhereLike(bo.Ipaddr, x => x.Ipaddr)
 			.WhereTimeRange(bo.Params, x => x.LoginTime)
+			.ApplyUserSort(pageQuery)
 			.OrderByDescending(x => x.InfoId);
 	}
 }

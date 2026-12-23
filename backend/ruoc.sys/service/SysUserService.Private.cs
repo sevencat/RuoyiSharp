@@ -62,7 +62,7 @@ public partial class SysUserService
 	/// </summary>
 	/// <param name="user">用户筛选条件</param>
 	/// <returns>用户列表查询对象</returns>
-	private ISelect<TSysUser> BuildUserQuery(SysUserBo user)
+	private ISelect<TSysUser> BuildUserQuery(SysUserBo user, PageQuery2 pageQuery = null)
 	{
 		var q = fsql.Select<TSysUser>()
 			.Where(x => x.DelFlag == SystemConstants.NORMAL)
@@ -100,7 +100,7 @@ public partial class SysUserService
 			q = roleUserIds.Count == 0 ? q.Where(x => false) : q.Where(x => roleUserIds.Contains(x.UserId));
 		}
 
-		return q.OrderBy(x => x.UserId);
+		return q.ApplyUserSort(pageQuery).OrderBy(x => x.UserId);
 	}
 
 	/// <summary>
@@ -112,13 +112,14 @@ public partial class SysUserService
 	/// Java 侧通过 left join sys_dept / sys_user_role / sys_role 并 distinct 实现；
 	/// C# 端按用户维度查询，角色关联由调用方以 in / notIn 过滤，语义等价且避免 join 去重。
 	/// </remarks>
-	private ISelect<TSysUser> BuildUserRoleJoinQuery(SysUserBo user)
+	private ISelect<TSysUser> BuildUserRoleJoinQuery(SysUserBo user, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysUser>()
 			.Where(x => x.DelFlag == SystemConstants.NORMAL)
 			.WhereLike(user.UserName, x => x.UserName)
 			.WhereHasTextEq(user.Status, x => x.Status)
 			.WhereLike(user.PhoneNumber, x => x.PhoneNumber)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.UserId);
 	}
 

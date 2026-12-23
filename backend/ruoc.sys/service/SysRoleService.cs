@@ -83,7 +83,7 @@ public partial class SysRoleService(IFreeSql fsql, IMapper mapper, LoginService 
 	/// <returns>角色分页结果</returns>
 	public async Task<PageResult<SysRoleVo>> SelectPageRoleList(SysRoleBo role, PageQuery2 pageQuery)
 	{
-		return (await BuildRoleQuery(role).ToPage(pageQuery)).MapTo<SysRoleVo>(mapper);
+		return (await BuildRoleQuery(role, pageQuery).ToPage(pageQuery)).MapTo<SysRoleVo>(mapper);
 	}
 
 	/// <summary>

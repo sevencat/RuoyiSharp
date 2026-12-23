@@ -28,7 +28,7 @@ public static class FSqlExt
 		Expression<Func<T, TReturn>> select)
 	{
 		var (pageNum, pageSize) = NormalizePage(parm);
-		ApplyOrder(source, parm);
+		source = ApplyOrder(source, parm);
 
 		var page = new PageResult<TReturn>
 		{
@@ -54,7 +54,7 @@ public static class FSqlExt
 	public static async Task<PageResult<T>> ToPage<T>(this ISelect<T> source, PageQuery2 parm)
 	{
 		var (pageNum, pageSize) = NormalizePage(parm);
-		ApplyOrder(source, parm);
+		source = ApplyOrder(source, parm);
 
 		var page = new PageResult<T>
 		{
@@ -87,20 +87,36 @@ public static class FSqlExt
 	/// <summary>
 	/// 按请求指定的排序列/方向追加排序；列名必须是实体上的公开属性，非法值忽略，避免拼 SQL 字段引发异常
 	/// </summary>
-	private static void ApplyOrder<T>(ISelect<T> source, PageQuery2 parm)
+	private static ISelect<T> ApplyOrder<T>(ISelect<T> source, PageQuery2 parm)
 	{
-		if (parm == null || parm.IsAsc.IsNullOrEmpty() || parm.OrderByColumn.IsNullOrWhiteSpace())
+		return source.ApplyUserSort(parm);
+	}
+
+	/// <summary>
+	/// 按请求指定的排序列/方向追加排序（供分页查询在默认排序之前调用，让用户排序优先级高于默认排序）。
+	/// 列名按实体公开属性忽略大小写匹配，非法值忽略。
+	/// </summary>
+	/// <typeparam name="T">实体类型</typeparam>
+	/// <param name="source">查询对象</param>
+	/// <param name="parm">分页参数（读取 <see cref="PageQuery2.OrderByColumn"/> / <see cref="PageQuery2.IsAsc"/>）</param>
+	/// <returns>追加排序后的查询对象</returns>
+	public static ISelect<T> ApplyUserSort<T>(this ISelect<T> source, PageQuery2 parm)
+	{
+		if (source == null || parm == null || parm.OrderByColumn.IsNullOrWhiteSpace())
 		{
-			return;
+			return source;
 		}
 
-		var property = typeof(T).GetProperty(parm.OrderByColumn, BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
+		// 前端 vxe 传的是 camelCase 字段名，这里按属性名忽略大小写匹配实体列，非法列名直接忽略
+		var property = typeof(T).GetProperty(parm.OrderByColumn.Trim(),
+			BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
 		if (property == null)
 		{
-			return;
+			return source;
 		}
 
-		source.OrderByPropertyName(property.Name, !parm.IsAsc.Contains("desc", StringComparison.OrdinalIgnoreCase));
+		var asc = parm.IsAsc.IsNullOrEmpty() || !parm.IsAsc.Contains("desc", StringComparison.OrdinalIgnoreCase);
+		return source.OrderByPropertyName(property.Name, asc);
 	}
 
 	/// <summary>
@@ -302,6 +318,24 @@ public static class FSqlExt
 
 
 	#region 异步事务
+
+	/// <summary>
+	/// 当前数据库是否支持 <c>SELECT ... FOR UPDATE</c> 行锁。
+	/// SQLite 不支持该语法，但其写事务本身按数据库文件串行，不需要也不应该追加 FOR UPDATE。
+	/// </summary>
+	public static bool SupportsRowLock(this IFreeSql fsql)
+	{
+		return fsql.Ado.DataType is not DataType.Sqlite;
+	}
+
+	/// <summary>
+	/// 在支持行锁的数据库上为查询追加 <c>FOR UPDATE</c>；SQLite 原样返回。
+	/// 必须在事务内使用才具备行锁意义。
+	/// </summary>
+	public static ISelect<T> ForUpdateIfSupported<T>(this ISelect<T> source, IFreeSql fsql)
+	{
+		return fsql.SupportsRowLock() ? source.ForUpdate() : source;
+	}
 
 	/// <summary>
 	/// 在异步事务中执行写操作并返回结果；委托抛异常或未提交时释放工作单元会回滚

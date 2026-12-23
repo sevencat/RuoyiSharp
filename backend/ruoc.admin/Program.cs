@@ -21,7 +21,6 @@ public class Program
 		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 		var config = builder.Configuration;
 
-		// IoC 容器：SharpBoot 引擎 + DryIoc 后端。
 		//!!!缺省使用单例，能用单例就用单例，单例中要使用请求作用域的请用 IocFactory 或 Func<T> 注入
 		builder.Host.UseServiceProviderFactory(new SharpBootContainerBuilder()
 			.Configure(engine => engine

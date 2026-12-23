@@ -18,7 +18,8 @@ namespace ruoc.tests;
 /// 本机 127.0.0.1:6379 上有 Redis（密码见 <see cref="BackendIntegrationFixture.RedisUrl"/>）时走 Redis，
 /// 没有 Redis 时自动退化到内存缓存，用例仍照常执行。
 /// </summary>
-public class BackendIntegrationTests(BackendIntegrationFixture fixture) : IClassFixture<BackendIntegrationFixture>
+[Collection("Database")]
+public class BackendIntegrationTests(BackendIntegrationFixture fixture)
 {
 	private static string Unique(string prefix) => prefix + "_" + Guid.NewGuid().ToString("N")[..8];
 

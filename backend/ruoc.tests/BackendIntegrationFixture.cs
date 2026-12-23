@@ -1,7 +1,9 @@
 using System.Net.Sockets;
 using FreeRedis;
 using FreeSql;
+using Microsoft.Extensions.Configuration;
 using MapsterMapper;
+using Npgsql;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
@@ -29,13 +31,28 @@ using BC = BCrypt.Net.BCrypt;
 namespace ruoc.tests;
 
 /// <summary>
-/// 集成测试用的真实环境：临时 SQLite 数据库 + 本地 Redis；本地 Redis 不可用时自动使用内存缓存退化实现。
+/// 集成测试用的真实环境：临时 SQLite 数据库或 PostgreSQL 测试库 + 本地 Redis；
+/// 本地 Redis 不可用时自动使用内存缓存退化实现。
 /// 通过 <see cref="CreateMemory"/> 可创建强制使用内存缓存的测试环境。
 /// </summary>
+/// <remarks>
+/// 数据库类型由环境变量 <c>RUOC_TEST_DB_TYPE</c> 决定：<c>sqlite</c>（默认）或 <c>pgsql</c>。
+/// PostgreSQL 连接串由 <c>RUOC_TEST_PG_URL</c> 覆盖，默认指向本机 <c>ruoc_test</c> 库，
+/// 与业务库 <c>ruoc</c> 隔离；每次构建 fixture 会清空 public schema 后走 CodeFirst 建表。
+/// </remarks>
 public sealed class BackendIntegrationFixture : IDisposable
 {
 	/// <summary>pc 端种子客户端 id（md5("pc" + ClientSecret)）</summary>
 	public const string PcClientId = "e522b6605e2f4c67c99e4911aba9dd5c";
+
+	/// <summary>测试数据库类型：sqlite（默认）/ pgsql</summary>
+	public static string DbType =>
+		Environment.GetEnvironmentVariable("RUOC_TEST_DB_TYPE") ?? "sqlite";
+
+	/// <summary>PostgreSQL 测试库连接串（默认 ruoc_test，与业务库隔离）</summary>
+	public static string PgTestUrl =>
+		Environment.GetEnvironmentVariable("RUOC_TEST_PG_URL")
+		?? "postgresql://postgres:1111@127.0.0.1:5432/ruoc_test";
 
 	/// <summary>本地 Redis 连接串，可用环境变量 RUOC_TEST_REDIS_URL 覆盖</summary>
 	public static string RedisUrl =>
@@ -58,6 +75,7 @@ public sealed class BackendIntegrationFixture : IDisposable
 
 	public bool RedisAvailable { get; }
 	public string DbPath { get; }
+	public DataType DatabaseKind { get; }
 	public IFreeSql Fsql { get; }
 	public ICacheClient CacheClient { get; }
 	public IMapper Mapper { get; }
@@ -76,16 +94,35 @@ public sealed class BackendIntegrationFixture : IDisposable
 	/// <summary>创建强制使用内存缓存的测试环境（不依赖 Redis）</summary>
 	public static BackendIntegrationFixture CreateMemory()
 	{
-		return new BackendIntegrationFixture(true);
+		return new BackendIntegrationFixture(true, forceSqlite: true);
 	}
 
-	private BackendIntegrationFixture(bool forceMemory)
+	private BackendIntegrationFixture(bool forceMemory, bool forceSqlite = false)
 	{
-		DbPath = Path.Combine(Path.GetTempPath(), $"ruoc-it-{Guid.NewGuid():N}.db");
-		Fsql = new FreeSqlBuilder()
-			.UseConnectionString(DataType.Sqlite, $"Data Source={DbPath};Pooling=true")
-			.UseAutoSyncStructure(false)
-			.Build();
+		var isPg = !forceSqlite && string.Equals(DbType, "pgsql", StringComparison.OrdinalIgnoreCase);
+		DatabaseKind = isPg ? DataType.PostgreSQL : DataType.Sqlite;
+
+		if (isPg)
+		{
+			var cfg = new ConfigurationBuilder()
+				.AddInMemoryCollection(new Dictionary<string, string> { ["db:url"] = PgTestUrl })
+				.Build();
+			PreparePgTestDatabase(PgTestUrl);
+			Fsql = new FreeSqlBuilder()
+				.UseConnectionString(DataType.PostgreSQL, DbPgsqlConfig.CreatePgsqlConnectionString(cfg))
+				.UseNoneCommandParameter(true)
+				.UseAutoSyncStructure(false)
+				.Build();
+		}
+		else
+		{
+			DbPath = Path.Combine(Path.GetTempPath(), $"ruoc-it-{Guid.NewGuid():N}.db");
+			Fsql = new FreeSqlBuilder()
+				.UseConnectionString(DataType.Sqlite, $"Data Source={DbPath};Pooling=true")
+				.UseAutoSyncStructure(false)
+				.Build();
+		}
+
 		Fsql.UseJsonMap();
 		FSqlAop.SetupFreesql(Fsql);
 
@@ -206,6 +243,53 @@ public sealed class BackendIntegrationFixture : IDisposable
 		catch
 		{
 			// 清理失败不影响测试
+		}
+	}
+
+	/// <summary>
+	/// 准备干净的 PostgreSQL 测试库：库不存在时先创建，再清空 public schema，
+	/// 保证每次都从空库开始并走 CodeFirst 建表 + 种子数据（与首次部署行为一致）。
+	/// </summary>
+	private static void PreparePgTestDatabase(string pgUrl)
+	{
+		var uri = new Uri(pgUrl);
+		var host = uri.Host;
+		var port = uri.Port > 0 ? uri.Port : 5432;
+		var user = Uri.UnescapeDataString(uri.UserInfo.Split(':', 2)[0]);
+		var pwd = uri.UserInfo.Contains(':') ? Uri.UnescapeDataString(uri.UserInfo.Split(':', 2)[1]) : "";
+		var db = uri.AbsolutePath.Trim('/');
+		if (string.IsNullOrWhiteSpace(db))
+		{
+			throw new InvalidOperationException("RUOC_TEST_PG_URL 必须包含数据库名，如 .../ruoc_test");
+		}
+
+		// 先连 postgres 默认库，确保测试库存在
+		var adminCs = new NpgsqlConnectionStringBuilder
+		{
+			Host = host, Port = port, Username = user, Password = pwd, Database = "postgres", Pooling = false, Timeout = 5
+		}.ConnectionString;
+		using (var conn = new NpgsqlConnection(adminCs))
+		{
+			conn.Open();
+			using var exists = new NpgsqlCommand("SELECT 1 FROM pg_database WHERE datname = @db", conn);
+			exists.Parameters.AddWithValue("db", db);
+			if (exists.ExecuteScalar() == null)
+			{
+				using var create = new NpgsqlCommand($"CREATE DATABASE \"{db.Replace("\"", "\"\"")}\"", conn);
+				create.ExecuteNonQuery();
+			}
+		}
+
+		// 连测试库清空 schema
+		var testCs = new NpgsqlConnectionStringBuilder
+		{
+			Host = host, Port = port, Username = user, Password = pwd, Database = db, Pooling = false, Timeout = 5
+		}.ConnectionString;
+		using (var conn = new NpgsqlConnection(testCs))
+		{
+			conn.Open();
+			using var clean = new NpgsqlCommand("DROP SCHEMA public CASCADE; CREATE SCHEMA public;", conn);
+			clean.ExecuteNonQuery();
 		}
 	}
 

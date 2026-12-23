@@ -84,7 +84,7 @@ public class SysClientService(IFreeSql fsql, IMapper mapper)
 	/// <returns>客户端分页列表</returns>
 	public async Task<PageResult<SysClientVo>> SelectPageClientList(SysClientBo bo, PageQuery2 pageQuery)
 	{
-		var page = await BuildClientQuery(bo).ToPage(pageQuery);
+		var page = await BuildClientQuery(bo, pageQuery).ToPage(pageQuery);
 		var result = page.MapTo<SysClientVo>(mapper);
 		result.Rows.ForEach(FillClientRuleFields);
 		return result;
@@ -203,7 +203,7 @@ public class SysClientService(IFreeSql fsql, IMapper mapper)
 	/// </summary>
 	/// <param name="bo">客户端筛选条件</param>
 	/// <returns>客户端列表查询对象</returns>
-	private ISelect<TSysClient> BuildClientQuery(SysClientBo bo)
+	private ISelect<TSysClient> BuildClientQuery(SysClientBo bo, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysClient>()
 			// 对应 Java 实体字段上的 @TableLogic，MyBatis-Plus 会隐式追加 del_flag = '0'
@@ -212,6 +212,7 @@ public class SysClientService(IFreeSql fsql, IMapper mapper)
 			.WhereHasTextEq(bo.ClientKey, x => x.ClientKey)
 			.WhereHasTextEq(bo.ClientSecret, x => x.ClientSecret)
 			.WhereHasTextEq(bo.Status, x => x.Status)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.Id);
 	}
 

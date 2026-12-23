@@ -120,7 +120,7 @@ public class SysDictDataApi(IFreeSql fsql, IMapper mapper)
 	/// <returns>字典数据分页列表</returns>
 	public async Task<PageResult<SysDictDataVo>> SelectPageDictDataList(SysDictDataBo dictData, PageQuery2 pageQuery)
 	{
-		var page = await BuildDictDataQuery(dictData).ToPage(pageQuery);
+		var page = await BuildDictDataQuery(dictData, pageQuery).ToPage(pageQuery);
 		return page.MapTo<SysDictDataVo>(mapper);
 	}
 
@@ -248,12 +248,13 @@ public class SysDictDataApi(IFreeSql fsql, IMapper mapper)
 	/// </summary>
 	/// <param name="bo">字典数据筛选条件</param>
 	/// <returns>字典数据列表查询对象</returns>
-	private ISelect<TSysDictData> BuildDictDataQuery(SysDictDataBo bo)
+	private ISelect<TSysDictData> BuildDictDataQuery(SysDictDataBo bo, PageQuery2 pageQuery = null)
 	{
 		return fsql.Select<TSysDictData>()
 			.WhereNotNullEq(bo.DictSort, x => x.DictSort)
 			.WhereLike(bo.DictLabel, x => x.DictLabel)
 			.WhereHasTextEq(bo.DictType, x => x.DictType)
+			.ApplyUserSort(pageQuery)
 			.OrderBy(x => x.DictSort)
 			.OrderBy(x => x.DictCode);
 	}
