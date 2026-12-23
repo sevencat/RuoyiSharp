@@ -2,9 +2,8 @@ namespace ruoc.common.cache;
 
 /// <summary>
 /// 缓存客户端抽象：封装登录态、在线会话、状态缓存等使用的键值、对象与集合操作。
-/// 由宿主层（ruoc.admin）根据 Redis 是否可用选择 Redis 实现或内存实现；
-/// 对象缓存（<see cref="GetAsync{T}"/> / <see cref="SetAsync{T}"/>）由宿主组合 FusionCache 提供
-/// L1 内存 + 可选 L2 分布式缓存与 FailSafe 容错，命令级操作（计数、集合、监控）走 Redis 或内存实现。
+/// 宿主层（ruoc.admin）统一使用 FusionCache 实现：所有读写共享同一 key 空间，
+/// 有 Redis 时挂载 L2 分布式缓存，无 Redis 时仅使用 L1 内存缓存；字符串与对象缓存均可走 L1/L2 与 FailSafe。
 /// 本抽象放在 common，避免底层公共库直接依赖具体缓存实现（FreeRedis / FusionCache）。
 /// </summary>
 public interface ICacheClient
@@ -25,7 +24,7 @@ public interface ICacheClient
 	Task SetAsync(string key, string value, int expireSeconds = -1);
 
 	/// <summary>
-	/// 读取对象缓存（由宿主 FusionCache 提供 L1/L2 与 FailSafe）
+	/// 读取对象缓存（与字符串缓存共享同一 key 空间，由 FusionCache 提供 L1/L2 与 FailSafe）
 	/// </summary>
 	/// <typeparam name="T">对象类型</typeparam>
 	/// <param name="key">缓存 key</param>
@@ -33,7 +32,7 @@ public interface ICacheClient
 	Task<T> GetAsync<T>(string key);
 
 	/// <summary>
-	/// 写入对象缓存（由宿主 FusionCache 提供 L1/L2 与 FailSafe）
+	/// 写入对象缓存（与字符串缓存共享同一 key 空间，由 FusionCache 提供 L1/L2 与 FailSafe）
 	/// </summary>
 	/// <typeparam name="T">对象类型</typeparam>
 	/// <param name="key">缓存 key</param>
@@ -42,7 +41,7 @@ public interface ICacheClient
 	Task SetAsync<T>(string key, T value, TimeSpan? duration = null);
 
 	/// <summary>
-	/// 原子累加计数
+	/// 累加计数（单实例内串行，跨实例非严格原子）
 	/// </summary>
 	/// <param name="key">缓存 key</param>
 	/// <returns>累加后的值</returns>

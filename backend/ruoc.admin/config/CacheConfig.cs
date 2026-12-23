@@ -36,7 +36,7 @@ public class CacheConfig
 
 	/// <summary>
 	/// 创建缓存客户端：优先连接 Redis，未配置或连接失败时自动退化到内存缓存。
-	/// 同时装配 FusionCache（L1 + 可选 L2）承载对象缓存，命令级操作走 Redis 或内存实现。
+	/// 字符串、对象、计数、集合等全部缓存读写统一由 FusionCache 承载（L1 + 可选 Redis L2）。
 	/// </summary>
 	/// <param name="cfg">宿主配置</param>
 	/// <param name="mc">宿主共享的 IMemoryCache（FusionCache 的 L1）</param>
@@ -46,10 +46,9 @@ public class CacheConfig
 	{
 		var redis = TryCreateRedisClient(cfg);
 		var fusion = CreateFusionCache(redis, mc);
-		var objects = new FusionCacheObjectCache(fusion);
 		return redis != null
-			? new RedisCacheClient(redis, objects)
-			: new MemoryCacheClient(objects);
+			? new RedisCacheClient(redis, fusion)
+			: new MemoryCacheClient(fusion);
 	}
 
 	/// <summary>
@@ -111,7 +110,7 @@ public class CacheConfig
 	/// <summary>
 	/// 创建 FusionCache：仅 Redis 模式启用分布式二级缓存；内存模式只有 L1（并启用 FailSafe/熔断/超时）
 	/// </summary>
-	private static IFusionCache CreateFusionCache(RedisClient redis, IMemoryCache mc)
+	internal static IFusionCache CreateFusionCache(RedisClient redis, IMemoryCache mc)
 	{
 		var options = new FusionCacheOptions
 		{

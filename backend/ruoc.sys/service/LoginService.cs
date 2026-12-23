@@ -96,7 +96,7 @@ public class LoginService(
 
 			if (!BC.Verify(pwd, dbuser.Password))
 			{
-				// 密码错误：用 Redis INCR 原子累加计数后抛出「密码不正确」，避免并发请求绕过重试上限
+				// 密码错误：通过统一缓存客户端累加计数并刷新过期时间后抛出「密码不正确」
 				var current = await IncrementPasswordErrorCount(username);
 				Log.Info("登录用户：{0} 密码错误，当前错误次数 {1}/{2}.", username, current,
 					passwordProperties.MaxRetryCount);
@@ -155,7 +155,7 @@ public class LoginService(
 	/// <returns>已累计的错误次数</returns>
 	private async Task<int> GetPasswordErrorCount(string userName)
 	{
-		// 直接用 Redis 读写，保证与原子 INCR 使用同一份数据
+		// 通过统一缓存客户端读写，保证与累加计数使用同一份数据
 		var raw = await cacheClient.GetAsync(BuildPasswordErrorKey(userName));
 		return int.TryParse(raw, out var count) && count > 0 ? count : 0;
 	}
